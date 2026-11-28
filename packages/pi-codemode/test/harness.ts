@@ -1,6 +1,7 @@
 import codemode from "#src/index";
 import {
 	type ExtensionAPI,
+	type ExtensionFactory,
 	type ExtensionToolContext,
 	SessionManager,
 	type ToolLoadout,
@@ -23,21 +24,26 @@ function tool(name: string): ExtensionToolContext["tools"][number] {
 }
 
 type Mode = "on" | "only";
-function registration(mode: Mode, sessionManager: SessionManager) {
+function registrationHost(mode: Mode, sessionManager: SessionManager) {
 	const registerTool = vi.fn<ExtensionAPI["registerTool"]>();
 	const api = {
 		registerTool,
+		getAllTools: () => [],
 		getSettings: () => ({ codemode: { mode } }),
 		appendEntry: sessionManager.appendCustomEntry.bind(sessionManager),
 	};
-	// The extension only uses settings, tool registration and custom entries.
-	// eslint-disable-next-line typescript/no-unsafe-type-assertion
-	codemode(api as unknown as ExtensionAPI);
-	const [definition] = registerTool.mock.lastCall ?? [];
-	if (definition === undefined) {
-		throw new Error("Missing tool registration");
-	}
-	return definition;
+	return {
+		// Only registration and the services read by the codemode extensions are needed here.
+		// eslint-disable-next-line typescript/no-unsafe-type-assertion
+		api: api as unknown as ExtensionAPI,
+		definition() {
+			const [definition] = registerTool.mock.lastCall ?? [];
+			if (definition === undefined) {
+				throw new Error("Missing tool registration");
+			}
+			return definition;
+		},
+	};
 }
 function createLoadout(tools: ExtensionToolContext["tools"]): ToolLoadout {
 	return {
@@ -57,18 +63,36 @@ function createLoadout(tools: ExtensionToolContext["tools"]): ToolLoadout {
 export const Harness = {
 	create(mode: Mode = "on") {
 		const sessionManager = SessionManager.inMemory();
-		const definition = registration(mode, sessionManager);
+		const host = registrationHost(mode, sessionManager);
+		codemode(host.api);
+		const definition = host.definition();
 		const executeTool = vi.fn<ExtensionToolContext["executeTool"]>();
 		const tools = [{ ...tool(READ), outputSchema: {} }, { ...tool(BASH), outputSchema: {} }, tool(HIDDEN_SEARCH)];
+		const modelRegistry = {
+			getModelsOfType: vi.fn<(...args: unknown[]) => unknown>(),
+			getAvailableOfType: vi.fn<(...args: unknown[]) => unknown>(),
+			getModelOfType: vi.fn<(...args: unknown[]) => unknown>(),
+			classify: vi.fn<(...args: unknown[]) => unknown>(),
+			generateImages: vi.fn<(...args: unknown[]) => unknown>(),
+		};
 		// These are the only session services available to the tool bridge.
 		// eslint-disable-next-line typescript/no-unsafe-type-assertion
-		const ctx = { tools, sessionManager, executeTool } as unknown as ExtensionToolContext;
+		const ctx = { modelRegistry, tools, sessionManager, executeTool } as unknown as ExtensionToolContext;
 
 		return {
+			modelRegistry,
 			definition,
 			loadout: createLoadout(tools),
 			sessionManager,
 			executeTool,
+			async runExtension(factory: ExtensionFactory, registry: ExtensionToolContext["modelRegistry"], code: string) {
+				const extension = registrationHost(mode, sessionManager);
+				await factory(extension.api);
+				return extension.definition().execute(CALL_ID, { code }, undefined, undefined, {
+					...ctx,
+					modelRegistry: registry,
+				});
+			},
 			run(this: void, code: string, signal?: AbortSignal) {
 				return definition.execute(CALL_ID, { code }, signal, undefined, ctx);
 			},

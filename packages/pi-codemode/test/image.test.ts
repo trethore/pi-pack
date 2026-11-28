@@ -1,11 +1,8 @@
+import { Fixtures } from "#test/fixtures";
 import { Harness } from "#test/harness";
 import { expect, test } from "vitest";
 
-const png = {
-	type: "image" as const,
-	mimeType: "image/png",
-	data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
-};
+const { png } = Fixtures;
 const imageCall = `image("data:image/png;base64,${png.data}");`;
 
 test("shows a structured read result as an image in only mode", async () => {

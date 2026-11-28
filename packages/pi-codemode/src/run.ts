@@ -1,8 +1,10 @@
+import { Models } from "#src/runtime/models/index";
+import { ModelUsage } from "#src/runtime/models/usage";
 import { Output } from "#src/runtime/output";
 import { Script } from "#src/runtime/script";
 import { Store } from "#src/runtime/store";
 import { Tools } from "#src/runtime/tools";
-import { CodemodeSandbox, parseCodemodeSource } from "@earendil-works/pi-codemode";
+import { type CodemodeResult, CodemodeSandbox, parseCodemodeSource } from "@earendil-works/pi-codemode";
 import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 
 const MEMORY_LIMIT_BYTES = 134_217_728; // 128 MiB
@@ -21,10 +23,22 @@ function abortOptions(signal?: AbortSignal): { signal?: AbortSignal } {
 	return {};
 }
 
+function shouldPersist(result: CodemodeResult, outputError: boolean): result is Extract<CodemodeResult, { ok: true }> {
+	return result.ok && !outputError && Store.changed(result.storeWrites);
+}
+function createSandbox(ctx: ExtensionToolContext, usage: ModelUsage) {
+	return new CodemodeSandbox({
+		globals: Models.bind(ctx.modelRegistry, (reported) => usage.add(reported)),
+		tools: Tools.bind(ctx),
+		memoryLimitBytes: MEMORY_LIMIT_BYTES,
+	});
+}
+
 export const Run = {
 	async execute({ code, signal, ctx, pi }: RunRequest) {
 		const source = parseCodemodeSource(code);
-		const sandbox = new CodemodeSandbox({ tools: Tools.bind(ctx), memoryLimitBytes: MEMORY_LIMIT_BYTES });
+		const usage = new ModelUsage();
+		const sandbox = createSandbox(ctx, usage);
 		try {
 			const result = await sandbox.execute(Script.wrap(source.code), {
 				store: Store.read(ctx.sessionManager.getBranch()),
@@ -32,11 +46,10 @@ export const Run = {
 				...source.options,
 			});
 			const output = await Output.result(result, source.options.maxOutputTokens);
-			const persist = result.ok && !output.isError && Store.changed(result.storeWrites);
-			if (persist) {
+			if (shouldPersist(result, output.isError)) {
 				pi.appendEntry(Store.entryType, result.storeWrites);
 			}
-			return output;
+			return { ...output, ...(usage.total && { usage: usage.total }) };
 		} finally {
 			await sandbox.close();
 		}
