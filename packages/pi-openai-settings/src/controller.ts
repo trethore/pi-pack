@@ -1,10 +1,9 @@
 import { OpenAISettingsConfig } from "#src/config";
 import { commandName, SettingName } from "#src/constants";
 import { ResponsesPayload } from "#src/payload";
-import type { ValueOf } from "@a-box-of-scraps/ts-utils";
 
 const SettingsState = { Enabled: "enabled", Disabled: "disabled" } as const;
-type SettingsState = ValueOf<typeof SettingsState>;
+type SettingsState = (typeof SettingsState)[keyof typeof SettingsState];
 const COMMAND_ARGUMENT_COUNT = 2;
 
 class OpenAISettingsController {
