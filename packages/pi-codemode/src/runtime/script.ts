@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import sandboxScript from "#sandbox-script?raw";
+import formatterSource from "#sandbox-format?raw";
 import dedent from "dedent";
 
 const prefix = dedent`
@@ -21,6 +21,6 @@ export const Script = {
 	wrap(code: string): string {
 		// Only dedent the wrapper. Indentation and escapes in script literals are data.
 		// A block lets the local console shadow the sandbox's console parameter.
-		return ["{", sandboxScript, prefix, code, suffix, "}"].join("\n");
+		return ["{", formatterSource, prefix, code, suffix, "}"].join("\n");
 	},
 };

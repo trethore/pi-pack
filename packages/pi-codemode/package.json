@@ -11,7 +11,7 @@
   "license": "MIT",
   "type": "module",
   "imports": {
-    "#sandbox-script": "./src/sandbox/script.js",
+    "#sandbox-format": "./src/sandbox/format.js",
     "#src/*": "./src/*.ts",
     "#test/*": "./test/*.ts"
   },

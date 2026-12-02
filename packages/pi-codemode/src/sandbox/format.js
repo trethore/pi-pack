@@ -1,5 +1,6 @@
 // Evaluated inside QuickJS, alongside the text and console wrappers.
 /** @typedef {{ label: string, value: unknown } | { label: string, literal: string }} Entry */
+// Collections always supply a heading (type and size). Plain objects let the layout choose one.
 /** @typedef {{ header?: string, entries: Iterable<Entry> }} Group */
 
 /** @typedef {Map<object | symbol, string>} KeyLabels */
@@ -14,46 +15,172 @@ const FIRST_ID = 1;
 const EMPTY_FIELD_COUNT = 0;
 const MIN_GROUP_FIELDS = 2;
 
-/** @param {string} value @param {string} path @param {string} indent */
-function stringLiteral(value, path = "", indent = "") {
-	if (!LINE_BREAK.test(value)) {
-		return `${prefix(path, indent)}"${value}"`;
-	}
-	const fence = blockFence(value, indent);
-	const block = `${indent}${fence}\n${value}\n${indent}${fence}`;
-	if (path === "") {
-		return block;
-	}
-	return `${indent}${path}:\n${block}`;
-}
-
-/** @param {string} value @param {string} indent */
-function blockFence(value, indent) {
-	const lines = new Set(value.split(LINE_BREAK));
-	let fence = FIRST_FENCE;
-	function collides() {
-		return lines.has(fence) || lines.has(indent + fence);
-	}
-	while (collides()) {
-		fence += '"';
-	}
-	return fence;
-}
+/** @typedef {{path: string, indent: string}} Position */
 
 /** @param {unknown} value */
-function scalar(value) {
-	if (typeof value === "bigint") {
-		return `${value}n`;
-	}
-	if (Object.is(value, NEGATIVE_ZERO)) {
-		return "-0";
-	}
-	return String(value);
+function format(value) {
+	const formatter = new Formatter();
+	formatter.visit(value, { path: "", indent: "" });
+	return formatter.lines.join("\n");
 }
 
-/** @param {unknown} value @returns {value is object} */
-function isReference(value) {
-	return value !== null && (typeof value === "object" || typeof value === "function");
+// QuickJS handles Error arguments itself so console output retains their stack frames.
+// oxlint-disable-next-line no-unused-vars
+function formatConsoleArgument(/** @type {unknown} */ value) {
+	try {
+		if (value instanceof Error) {
+			return value;
+		}
+	} catch {
+		return UNINSPECTABLE;
+	}
+	return format(value);
+}
+
+class Formatter {
+	/** @type {Set<object>} */
+	ancestors = new Set();
+	/** @type {KeyLabels} */
+	keyLabels = new Map();
+	/** @type {string[]} */
+	lines = [];
+
+	/** @param {unknown} value @param {Position} position */
+	visit(value, position) {
+		const { path, indent } = position;
+		if (typeof value === "string") {
+			this.lines.push(stringLiteral(value, path, indent));
+		} else if (!isReference(value)) {
+			this.lines.push(prefix(path, indent) + scalar(value));
+		} else if (this.ancestors.has(value)) {
+			this.lines.push(`${prefix(path, indent)}[Circular]`);
+		} else {
+			this.inspect(value, position);
+		}
+	}
+
+	/** @param {object} value @param {Position} position */
+	inspect(value, position) {
+		const start = this.lines.length;
+		this.ancestors.add(value);
+		try {
+			this.writeShape(describeReference(value, this.keyLabels), position);
+		} catch {
+			// A revoked proxy (or throwing inspection trap) should not hide sibling values.
+			this.lines.length = start;
+			this.lines.push(prefix(position.path, position.indent) + UNINSPECTABLE);
+		} finally {
+			this.ancestors.delete(value);
+		}
+	}
+
+	/** @param {Group | string} shape @param {Position} position */
+	writeShape(shape, position) {
+		const { path, indent } = position;
+		if (typeof shape === "string") {
+			this.lines.push(prefix(path, indent) + shape);
+		} else if (shape.header !== undefined) {
+			this.writeGroup(shape.entries, position, prefix(path, indent) + shape.header);
+		} else {
+			this.writeFields(shape.entries, position);
+		}
+	}
+
+	/** @param {Iterable<Entry>} entries @param {Position} position @param {string} heading */
+	writeGroup(entries, position, heading) {
+		this.lines.push(heading);
+		let { indent } = position;
+		if (position.path !== "") {
+			indent += INDENT;
+		}
+		this.writeEntries(entries, { path: "", indent });
+	}
+
+	/** @param {Iterable<Entry>} entries @param {Position} position */
+	writeFields(entries, position) {
+		const members = [...entries];
+		const { path, indent } = position;
+		const needsHeading = path !== "" && members.length >= MIN_GROUP_FIELDS;
+		if (members.length === EMPTY_FIELD_COUNT) {
+			this.lines.push(`${prefix(path, indent)}{}`);
+		} else if (needsHeading) {
+			this.writeGroup(members, position, `${indent}${path}:`);
+		} else {
+			this.writeEntries(members, position);
+		}
+	}
+
+	/** @param {Iterable<Entry>} entries @param {Position} position */
+	writeEntries(entries, position) {
+		const { path, indent } = position;
+		for (const entry of entries) {
+			const child = childPath(path, entry.label);
+			if ("literal" in entry) {
+				this.lines.push(`${indent}${child}: ${entry.literal}`);
+			} else {
+				this.visit(entry.value, { path: child, indent });
+			}
+		}
+	}
+}
+
+/** @param {string} path @param {string} label */
+function childPath(path, label) {
+	const field = path !== "" && !label.startsWith("[");
+	if (field) {
+		return `${path}.${label}`;
+	}
+	return path + label;
+}
+
+/** @param {string} path @param {string} indent */
+function prefix(path, indent) {
+	if (path === "") {
+		return indent;
+	}
+	return `${indent}${path}: `;
+}
+
+/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
+function describeReference(value, labels) {
+	const group = describeCollection(value, labels);
+	if (group !== undefined) {
+		return group;
+	}
+	const type = typeName(value);
+	if (typeof value === "function") {
+		return functionLabel(value, type);
+	}
+	if (type === OBJECT_TYPE) {
+		return { entries: fields(value, labels) };
+	}
+	return builtinLabel(value, type);
+}
+
+/** @param {object} value @param {KeyLabels} labels @returns {Group | undefined} */
+function describeCollection(value, labels) {
+	if (Array.isArray(value)) {
+		return { header: `Array(${value.length})`, entries: fields(value, labels) };
+	}
+	if (value instanceof Map) {
+		return { header: `Map(${builtinSize(Map.prototype, "size", value)})`, entries: mapEntries(value, labels) };
+	}
+	if (value instanceof Set) {
+		return {
+			header: `Set(${builtinSize(Set.prototype, "size", value)})`,
+			entries: indexed(Set.prototype.values.call(value)),
+		};
+	}
+	if (isTypedArray(value)) {
+		const length = builtinSize(Uint8Array.prototype, "length", value);
+		return { header: `${typeName(value)}(${length})`, entries: indexed(Uint8Array.prototype.values.call(value)) };
+	}
+	return undefined;
+}
+
+/** @param {object} value @returns {value is { length: number } & Iterable<number | bigint>} */
+function isTypedArray(value) {
+	return ArrayBuffer.isView(value) && !(value instanceof DataView);
 }
 
 /** @param {string | symbol} key @param {KeyLabels} labels */
@@ -276,166 +403,44 @@ function builtinSize(prototype, key, receiver) {
 	return String(Reflect.get(prototype, key, receiver));
 }
 
-/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
-function describe(value, labels) {
-	if (Array.isArray(value)) {
-		return { header: `Array(${value.length})`, entries: fields(value, labels) };
+/** @param {string} value @param {string} path @param {string} indent */
+function stringLiteral(value, path = "", indent = "") {
+	if (!LINE_BREAK.test(value)) {
+		return `${prefix(path, indent)}"${value}"`;
 	}
-	if (value instanceof Map) {
-		return { header: `Map(${builtinSize(Map.prototype, "size", value)})`, entries: mapEntries(value, labels) };
-	}
-	if (value instanceof Set) {
-		return {
-			header: `Set(${builtinSize(Set.prototype, "size", value)})`,
-			entries: indexed(Set.prototype.values.call(value)),
-		};
-	}
-	return describeObject(value, labels);
-}
-
-/** @param {object} value @returns {value is { length: number } & Iterable<number | bigint>} */
-function isTypedArray(value) {
-	return ArrayBuffer.isView(value) && !(value instanceof DataView);
-}
-
-/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
-function describeObject(value, labels) {
-	const type = typeName(value);
-	if (isTypedArray(value)) {
-		const length = builtinSize(Uint8Array.prototype, "length", value);
-		return { header: `${type}(${length})`, entries: indexed(Uint8Array.prototype.values.call(value)) };
-	}
-	if (typeof value === "function") {
-		return functionLabel(value, type);
-	}
-	if (type === OBJECT_TYPE) {
-		return { entries: fields(value, labels) };
-	}
-	return builtinLabel(value, type);
-}
-
-/** @param {string} path @param {string} label */
-function childPath(path, label) {
-	const field = path !== "" && !label.startsWith("[");
-	if (field) {
-		return `${path}.${label}`;
-	}
-	return path + label;
-}
-
-/** @param {string} path @param {string} indent */
-function prefix(path, indent) {
+	const fence = blockFence(value, indent);
+	const block = `${indent}${fence}\n${value}\n${indent}${fence}`;
 	if (path === "") {
-		return indent;
+		return block;
 	}
-	return `${indent}${path}: `;
+	return `${indent}${path}:\n${block}`;
 }
 
-/** @typedef {{path: string, indent: string}} Position */
-
-class Formatter {
-	/** @type {Set<object>} */
-	ancestors = new Set();
-	/** @type {KeyLabels} */
-	keyLabels = new Map();
-	/** @type {string[]} */
-	lines = [];
-
-	/** @param {unknown} value @param {Position} position */
-	visit(value, position) {
-		const { path, indent } = position;
-		if (typeof value === "string") {
-			this.lines.push(stringLiteral(value, path, indent));
-		} else if (!isReference(value)) {
-			this.lines.push(prefix(path, indent) + scalar(value));
-		} else if (this.ancestors.has(value)) {
-			this.lines.push(`${prefix(path, indent)}[Circular]`);
-		} else {
-			this.inspect(value, position);
-		}
+/** @param {string} value @param {string} indent */
+function blockFence(value, indent) {
+	const lines = new Set(value.split(LINE_BREAK));
+	let fence = FIRST_FENCE;
+	function collides() {
+		return lines.has(fence) || lines.has(indent + fence);
 	}
-
-	/** @param {object} value @param {Position} position */
-	inspect(value, position) {
-		const start = this.lines.length;
-		this.ancestors.add(value);
-		try {
-			this.writeShape(describe(value, this.keyLabels), position);
-		} catch {
-			// A revoked proxy (or throwing inspection trap) should not hide sibling values.
-			this.lines.length = start;
-			this.lines.push(prefix(position.path, position.indent) + UNINSPECTABLE);
-		} finally {
-			this.ancestors.delete(value);
-		}
+	while (collides()) {
+		fence += '"';
 	}
-
-	/** @param {Group | string} shape @param {Position} position */
-	writeShape(shape, position) {
-		const { path, indent } = position;
-		if (typeof shape === "string") {
-			this.lines.push(prefix(path, indent) + shape);
-		} else if (shape.header !== undefined) {
-			this.writeGroup(shape.entries, position, prefix(path, indent) + shape.header);
-		} else {
-			this.writeFields(shape.entries, position);
-		}
-	}
-
-	/** @param {Iterable<Entry>} entries @param {Position} position @param {string} heading */
-	writeGroup(entries, position, heading) {
-		this.lines.push(heading);
-		let { indent } = position;
-		if (position.path !== "") {
-			indent += INDENT;
-		}
-		this.writeEntries(entries, { path: "", indent });
-	}
-
-	/** @param {Iterable<Entry>} entries @param {Position} position */
-	writeFields(entries, position) {
-		const members = [...entries];
-		const { path, indent } = position;
-		const needsHeading = path !== "" && members.length >= MIN_GROUP_FIELDS;
-		if (members.length === EMPTY_FIELD_COUNT) {
-			this.lines.push(`${prefix(path, indent)}{}`);
-		} else if (needsHeading) {
-			this.writeGroup(members, position, `${indent}${path}:`);
-		} else {
-			this.writeEntries(members, position);
-		}
-	}
-
-	/** @param {Iterable<Entry>} entries @param {Position} position */
-	writeEntries(entries, position) {
-		const { path, indent } = position;
-		for (const entry of entries) {
-			const child = childPath(path, entry.label);
-			if ("literal" in entry) {
-				this.lines.push(`${indent}${child}: ${entry.literal}`);
-			} else {
-				this.visit(entry.value, { path: child, indent });
-			}
-		}
-	}
-}
-
-// The wrapper invokes these entry points from the same sandbox scope.
-// oxlint-disable-next-line no-unused-vars
-function formatConsoleArgument(/** @type {unknown} */ value) {
-	try {
-		if (value instanceof Error) {
-			return value; // Let QuickJS's console include the stack frames.
-		}
-	} catch {
-		return UNINSPECTABLE;
-	}
-	return format(value);
+	return fence;
 }
 
 /** @param {unknown} value */
-function format(value) {
-	const formatter = new Formatter();
-	formatter.visit(value, { path: "", indent: "" });
-	return formatter.lines.join("\n");
+function scalar(value) {
+	if (typeof value === "bigint") {
+		return `${value}n`;
+	}
+	if (Object.is(value, NEGATIVE_ZERO)) {
+		return "-0";
+	}
+	return String(value);
+}
+
+/** @param {unknown} value @returns {value is object} */
+function isReference(value) {
+	return value !== null && (typeof value === "object" || typeof value === "function");
 }
