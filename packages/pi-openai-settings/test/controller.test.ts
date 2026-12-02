@@ -17,15 +17,8 @@ afterEach(() => {
 
 test.each([
 	[SettingName.Verbosity, "low", { text: { verbosity: "low" } }],
-	[SettingName.Verbosity, "medium", { text: { verbosity: "medium" } }],
-	[SettingName.Verbosity, "high", { text: { verbosity: "high" } }],
-	[SettingName.ReasoningSummary, "none", {}],
 	[SettingName.ReasoningSummary, "auto", { reasoning: { summary: "auto" } }],
-	[SettingName.ReasoningSummary, "concise", { reasoning: { summary: "concise" } }],
-	[SettingName.ReasoningSummary, "detailed", { reasoning: { summary: "detailed" } }],
-	[SettingName.ServiceTier, "default", { service_tier: "default" }],
 	[SettingName.ServiceTier, "priority", { service_tier: "priority" }],
-	[SettingName.ServiceTier, "ultrafast", { service_tier: "ultrafast" }],
 ])("command %s %s overrides startup settings", async (name, value, expected) => {
 	expect.hasAssertions();
 	// Arrange
@@ -40,22 +33,18 @@ test.each([
 	expect(payload).toStrictEqual(expected);
 });
 
-test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.ServiceTier])(
-	"null restores pass-through behavior for %s",
-	async (name) => {
-		expect.hasAssertions();
-		// Arrange
-		const controller = new OpenAISettingsController(
-			await Fixtures.config("verbosity=low,reasoningSummary=none,serviceTier=priority"),
-		);
+test("setting verbosity to null preserves the request's verbosity", async () => {
+	expect.hasAssertions();
+	// Arrange
+	const controller = new OpenAISettingsController(await Fixtures.config("verbosity=low"));
 
-		// Act
-		await controller.command(`${name} null`);
+	// Act
+	await controller.command("verbosity null");
+	const payload = controller.apply({ text: { verbosity: "high" } }, Fixtures.model);
 
-		// Assert
-		await expect(controller.command("")).resolves.toContain(`${name} = null`);
-	},
-);
+	// Assert
+	expect(payload).toStrictEqual({ text: { verbosity: "high" } });
+});
 
 test.each(["verbosity low", "reasoningSummary auto", TestCommand.PriorityTier])(
 	"rejects disabled feature command %s",

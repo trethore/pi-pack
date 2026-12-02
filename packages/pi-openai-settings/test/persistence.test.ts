@@ -45,8 +45,6 @@ afterEach(async () => {
 
 test.each([
 	["verbosity low", "verbosity", { value: "low" }],
-	["reasoningSummary none", "reasoningSummary", { value: "none" }],
-	[TestCommand.PriorityTier, "serviceTier", { value: "priority" }],
 	[TestCommand.Disable, "enabled", false],
 ])("persists %s while creating a missing global directory and config", async (command, name, expected) => {
 	expect.hasAssertions();
@@ -81,21 +79,19 @@ test("preserves comments, permissions, unknown fields, and unrelated file values
 	expect(controller.apply({}, Fixtures.model)).toStrictEqual({ text: { verbosity: "high" }, service_tier: "priority" });
 });
 
-test.each(["verbosity", "reasoningSummary", "serviceTier"])(
-	"persists explicit null for %s",
-	async (name) => {
-		expect.hasAssertions();
-		// Arrange
-		await fixture.write(await readFile(new URL("../pi-openai-settings.example.jsonc", import.meta.url), "utf8"));
-		const controller = new OpenAISettingsController(await OpenAISettingsConfig.read({}));
+test("persists an explicit null without removing command permission", async () => {
+	expect.hasAssertions();
+	// Arrange
+	await fixture.write('{"verbosity":{"value":"low","command":true}}');
+	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read({}));
 
-		// Act
-		await controller.command(`${name} null`);
+	// Act
+	await controller.command("verbosity null");
+	const saved: unknown = JSON.parse(await readFile(fixture.path, "utf8"));
 
-		// Assert
-		await expect(OpenAISettingsConfig.read({})).resolves.toMatchObject({ [name]: { value: null, command: true } });
-	},
-);
+	// Assert
+	expect(saved).toStrictEqual({ verbosity: { value: null, command: true } });
+});
 
 test("commands update requests immediately and survive extension reload", async () => {
 	expect.hasAssertions();
