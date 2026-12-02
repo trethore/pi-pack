@@ -14,13 +14,6 @@
     "value": "none",
     "command": true
   },
-  "webSearch": {
-    // Save new hosted search calls for ordered replay on subsequent requests.
-    "preserveCalls": true,
-    // true adds web_search; false removes web-search tools (including dated variants); null leaves tools untouched.
-    "value": true,
-    "command": true
-  },
   "serviceTier": {
     // default, priority, ultrafast, or null to leave the payload untouched.
     "value": "priority",

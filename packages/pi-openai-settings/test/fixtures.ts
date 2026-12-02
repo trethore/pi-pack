@@ -3,8 +3,8 @@ import { OpenAISettingsConfig } from "#src/config";
 const TestCommand = {
 	Enable: "enabled true",
 	Disable: "enabled false",
+	PriorityTier: "serviceTier priority",
 	HighVerbosity: "verbosity high",
-	EnableWebSearch: "webSearch true",
 } as const;
 
 const Fixtures = {

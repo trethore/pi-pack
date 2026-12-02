@@ -34,7 +34,7 @@ beforeEach(async () => {
 	fixture.directory = join(fixture.root, "agent");
 	fixture.path = join(fixture.directory, configFilename);
 	vi.mocked(getAgentDir).mockReturnValue(fixture.directory);
-	for (const name of ["CONFIG", "ENABLED", "VERBOSITY", "REASONING_SUMMARY", "WEB_SEARCH", "SERVICE_TIER"]) {
+	for (const name of ["CONFIG", "ENABLED", "VERBOSITY", "REASONING_SUMMARY", "SERVICE_TIER"]) {
 		vi.stubEnv(`PI_OPENAI_${name}`, undefined);
 	}
 });
@@ -48,8 +48,7 @@ afterEach(async () => {
 test.each([
 	["verbosity low", "verbosity", { value: "low" }],
 	["reasoningSummary none", "reasoningSummary", { value: "none" }],
-	[TestCommand.EnableWebSearch, "webSearch", { value: true }],
-	["serviceTier priority", "serviceTier", { value: "priority" }],
+	[TestCommand.PriorityTier, "serviceTier", { value: "priority" }],
 	[TestCommand.Disable, "enabled", false],
 ])("persists %s while creating a missing global directory and config", async (command, name, expected) => {
 	expect.hasAssertions();
@@ -84,7 +83,7 @@ test("preserves comments, permissions, unknown fields, and unrelated file values
 	expect(controller.apply({}, Fixtures.model)).toStrictEqual({ text: { verbosity: "high" }, service_tier: "priority" });
 });
 
-test.each(["verbosity", "reasoningSummary", "webSearch", "serviceTier"])(
+test.each(["verbosity", "reasoningSummary", "serviceTier"])(
 	"persists explicit null for %s",
 	async (name) => {
 		expect.hasAssertions();
@@ -230,16 +229,16 @@ test("overlapping commands preserve both disk and runtime updates", async () => 
 	// Act
 	await Promise.all([
 		controller.command(TestCommand.HighVerbosity),
-		controller.command(TestCommand.EnableWebSearch),
+		controller.command(TestCommand.PriorityTier),
 	]);
 
 	// Assert
 	await expect(OpenAISettingsConfig.read({})).resolves.toMatchObject({
 		verbosity: { value: "high" },
-		webSearch: { value: true },
+		serviceTier: { value: "priority" },
 	});
 	expect(controller.apply({}, Fixtures.model)).toStrictEqual({
 		text: { verbosity: "high" },
-		tools: [{ type: "web_search" }],
+		service_tier: "priority",
 	});
 });

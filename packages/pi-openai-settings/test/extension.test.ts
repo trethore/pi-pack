@@ -1,8 +1,6 @@
 import { OpenAISettingsConfig } from "#src/config";
-import { StreamEvent } from "#src/search-history";
 import { Fixtures } from "#test/fixtures";
 import { Harness } from "#test/harness";
-import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { Events } from "@pi-pack/events";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -93,7 +91,7 @@ test("reports command errors without throwing or modifying settings", async () =
 
 	// Assert
 	expect(harness.notify).toHaveBeenCalledExactlyOnceWith(
-		"Error: The webSearch command is disabled in the global config.",
+		"Error: Unknown setting: webSearch.",
 		"error",
 	);
 	await expect(harness.request({})).resolves.toStrictEqual({});
@@ -127,115 +125,3 @@ test("registers argument completions for setting names and values", async () => 
 	expect(names).toStrictEqual([{ value: "verbosity ", label: "verbosity" }]);
 	expect(values).toStrictEqual([{ value: "verbosity high", label: "high" }]);
 });
-
-const first = { id: "rs_a", type: "reasoning" };
-const last = { id: "rs_b", type: "reasoning" };
-const search = {
-	id: "ws_1",
-	type: "web_search_call",
-	status: "completed",
-	action: { type: "search", query: "weather" },
-};
-const output = [first, search, last, { ...search, id: "ws_2" }];
-const completed = { type: StreamEvent.Completed, response: { output } };
-
-async function resumeWithoutCapture() {
-	const harness = await Harness.create();
-	await harness.stream(completed);
-	const config = OpenAISettingsConfig.defaults();
-	config.webSearch = { ...config.webSearch, preserveCalls: false, value: false };
-	vi.mocked(OpenAISettingsConfig.read).mockResolvedValue(config);
-	const header = harness.sessionManager.getHeader();
-	if (!header) {
-		throw new Error("Missing session header");
-	}
-	const entries = structuredClone([header, ...harness.sessionManager.getEntries()]);
-	return Harness.create(SessionManager.inMemory(undefined, undefined, entries));
-}
-
-test("restores search calls once in output order after reloading with capture and search disabled", async () => {
-	expect.hasAssertions();
-	// Arrange
-	const resumed = await resumeWithoutCapture();
-	const prior = resumed.sessionManager.getBranch();
-
-	// Act
-	await resumed.stream(completed);
-	const result = await resumed.request({ input: [first, last] });
-
-	// Assert
-	expect(resumed.sessionManager.getBranch()).toStrictEqual(prior);
-	expect(result).toStrictEqual({ input: output });
-	await expect(resumed.request(result)).resolves.toStrictEqual(result);
-});
-
-test("does not restore calls whose response is absent from input", async () => {
-	expect.hasAssertions();
-	// Arrange
-	const resumed = await resumeWithoutCapture();
-	const payload = { input: ["unrelated"] };
-
-	// Act
-	const result = await resumed.request(payload);
-
-	// Assert
-	expect(result).toStrictEqual(payload);
-});
-
-test.each([
-	{ type: "response.output_item.added" },
-	{ type: StreamEvent.Completed },
-	{ type: StreamEvent.Completed, response: { output: [{ type: "unknown" }, { type: "message", id: "msg_1" }] } },
-])("does not save non-search events", async (event) => {
-	expect.hasAssertions();
-	// Arrange
-	const harness = await Harness.create();
-
-	// Act
-	await harness.stream(event);
-
-	// Assert
-	expect(harness.sessionManager.getEntries()).toStrictEqual([]);
-});
-
-const emptyTerminal = { type: StreamEvent.Completed, response: { output: [] } };
-
-async function streamItems(harness: Awaited<ReturnType<typeof Harness.create>>) {
-	await harness.stream({ type: StreamEvent.Created });
-	for (const [index, item] of [...output.entries()].toReversed()) {
-		// Stream events arrive sequentially, even when output items finish out of order.
-		// eslint-disable-next-line no-await-in-loop
-		await harness.stream({ type: StreamEvent.ItemDone, output_index: index, item });
-	}
-}
-
-test("replays streamed items by output index when terminal output is empty", async () => {
-	expect.hasAssertions();
-	// Arrange
-	const harness = await Harness.create();
-	await streamItems(harness);
-
-	// Act
-	await harness.stream(emptyTerminal);
-	const replay = await harness.request({ input: [first, last] });
-
-	// Assert
-	expect(replay).toStrictEqual({ input: output });
-});
-
-test.each([StreamEvent.Failed, StreamEvent.Incomplete, StreamEvent.Error, StreamEvent.Created])(
-	"discards unfinished search calls on %s",
-	async (type) => {
-		expect.hasAssertions();
-		// Arrange
-		const harness = await Harness.create();
-		await streamItems(harness);
-
-		// Act
-		await harness.stream({ type });
-		await harness.stream(emptyTerminal);
-
-		// Assert
-		expect(harness.sessionManager.getEntries()).toStrictEqual([]);
-	},
-);

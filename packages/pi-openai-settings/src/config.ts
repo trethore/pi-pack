@@ -10,7 +10,6 @@ const EnvironmentVariable = {
 	Enabled: "PI_OPENAI_ENABLED",
 	Verbosity: "PI_OPENAI_VERBOSITY",
 	ReasoningSummary: "PI_OPENAI_REASONING_SUMMARY",
-	WebSearch: "PI_OPENAI_WEB_SEARCH",
 	ServiceTier: "PI_OPENAI_SERVICE_TIER",
 } as const;
 type EnvironmentVariable = ValueOf<typeof EnvironmentVariable>;
@@ -54,7 +53,6 @@ const schema = z.object({
 	enabled: z.boolean().default(true),
 	verbosity: Feature.schema(z.enum(Verbosity)),
 	reasoningSummary: Feature.schema(z.enum(ReasoningSummary)),
-	webSearch: Feature.schema(z.boolean()).unwrap().extend({ preserveCalls: z.boolean().default(true) }).prefault({}),
 	serviceTier: Feature.schema(z.enum(ServiceTier)),
 });
 
@@ -107,7 +105,6 @@ const OpenAISettingsConfig = {
 		const features = [
 			[SettingName.Verbosity, config.verbosity, Object.values(Verbosity)],
 			[SettingName.ReasoningSummary, config.reasoningSummary, Object.values(ReasoningSummary)],
-			[SettingName.WebSearch, config.webSearch, booleans],
 			[SettingName.ServiceTier, config.serviceTier, Object.values(ServiceTier)],
 		] as const;
 		for (const [name, feature, options] of features) {
@@ -146,10 +143,6 @@ const OpenAISettingsConfig = {
 		Feature.override(
 			config.reasoningSummary,
 			Environment.read(env, EnvironmentVariable.ReasoningSummary, Feature.valueSchema(shape.reasoningSummary)),
-		);
-		Feature.override(
-			config.webSearch,
-			Environment.read(env, EnvironmentVariable.WebSearch, Feature.valueSchema(shape.webSearch)),
 		);
 		Feature.override(
 			config.serviceTier,

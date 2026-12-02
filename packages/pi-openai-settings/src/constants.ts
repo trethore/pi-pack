@@ -7,7 +7,6 @@ const SettingName = Object.freeze(
 		Enabled: "enabled",
 		Verbosity: "verbosity",
 		ReasoningSummary: "reasoningSummary",
-		WebSearch: "webSearch",
 		ServiceTier: "serviceTier",
 	} as const,
 );

@@ -25,7 +25,6 @@ test("defaults to enabled with unchanged values and disabled feature commands", 
 		enabled: true,
 		verbosity: { value: null, command: false },
 		reasoningSummary: { value: null, command: false },
-		webSearch: { preserveCalls: true, value: null, command: false },
 		serviceTier: { value: null, command: false },
 	});
 	expect(getAgentDir).toHaveBeenCalledExactlyOnceWith();
@@ -47,7 +46,6 @@ test("reads the shipped JSONC example from the global agent directory", async ()
 		enabled: true,
 		verbosity: { value: "low", command: true },
 		reasoningSummary: { value: "none", command: true },
-		webSearch: { preserveCalls: true, value: true, command: true },
 		serviceTier: { value: "priority", command: true },
 	});
 });
@@ -66,7 +64,7 @@ test("fills partial features and preserves the disabled master switch", async ()
 	// Assert
 	expect(config).toMatchObject({ enabled: false });
 	expect(config.verbosity).toStrictEqual({ value: null, command: true });
-	expect(config.webSearch).toStrictEqual({ preserveCalls: true, value: false, command: false });
+	expect(config).not.toHaveProperty("webSearch");
 });
 
 test("environment overrides file values without changing command permissions", async () => {
@@ -80,7 +78,6 @@ test("environment overrides file values without changing command permissions", a
 		PI_OPENAI_ENABLED: "true",
 		PI_OPENAI_VERBOSITY: "low",
 		PI_OPENAI_REASONING_SUMMARY: "detailed",
-		PI_OPENAI_WEB_SEARCH: "false",
 		PI_OPENAI_SERVICE_TIER: "ultrafast",
 	});
 
@@ -89,7 +86,6 @@ test("environment overrides file values without changing command permissions", a
 		enabled: true,
 		verbosity: { value: "low", command: true },
 		reasoningSummary: { value: "detailed", command: false },
-		webSearch: { preserveCalls: true, value: false, command: false },
 		serviceTier: { value: "ultrafast", command: false },
 	});
 });
@@ -106,12 +102,11 @@ test("explicit null environment values override configured settings", async () =
 	const config = await OpenAISettingsConfig.read({
 		PI_OPENAI_VERBOSITY: "null",
 		PI_OPENAI_REASONING_SUMMARY: "null",
-		PI_OPENAI_WEB_SEARCH: "null",
 		PI_OPENAI_SERVICE_TIER: "null",
 	});
 
 	// Assert
-	for (const feature of [config.verbosity, config.reasoningSummary, config.webSearch, config.serviceTier]) {
+	for (const feature of [config.verbosity, config.reasoningSummary, config.serviceTier]) {
 		expect(feature).toMatchObject({ value: null, command: true });
 	}
 });
@@ -125,13 +120,11 @@ test("disabling PI_OPENAI_CONFIG skips even malformed global config while applyi
 	const config = await OpenAISettingsConfig.read({
 		PI_OPENAI_CONFIG: "false",
 		PI_OPENAI_ENABLED: "false",
-		PI_OPENAI_WEB_SEARCH: "true",
 	});
 
 	// Assert
 	expect(getAgentDir).not.toHaveBeenCalled();
 	expect(config).toMatchObject({ enabled: false });
-	expect(config.webSearch).toStrictEqual({ preserveCalls: true, value: true, command: false });
 });
 
 test("reads process environment by default", async () => {
@@ -152,7 +145,6 @@ test.each([
 	["PI_OPENAI_ENABLED", "1"],
 	["PI_OPENAI_VERBOSITY", "verbose"],
 	["PI_OPENAI_REASONING_SUMMARY", "false"],
-	["PI_OPENAI_WEB_SEARCH", "yes"],
 	["PI_OPENAI_SERVICE_TIER", "auto"],
 	["PI_OPENAI_VERBOSITY", ""],
 ])("rejects invalid environment %s=%s", async (name, value) => {
@@ -174,9 +166,7 @@ test.each([
 	{ verbosity: null },
 	{ verbosity: { value: "auto" } },
 	{ reasoningSummary: { value: false } },
-	{ webSearch: { value: "true" } },
 	{ serviceTier: { value: "flex" } },
-	{ webSearch: { command: null } },
 	[],
 	null,
 ])("rejects invalid config %j", async (value) => {

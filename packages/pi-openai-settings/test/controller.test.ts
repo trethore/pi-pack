@@ -4,8 +4,8 @@ import { OpenAISettingsController } from "#src/controller";
 import { Fixtures, TestCommand } from "#test/fixtures";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+const serviceTierPrefix = `${SettingName.ServiceTier} `;
 const verbosityPrefix = `${SettingName.Verbosity} `;
-const webSearchPrefix = `${SettingName.WebSearch} `;
 
 beforeEach(() => {
 	vi.spyOn(OpenAISettingsConfig, "save").mockResolvedValue(undefined);
@@ -23,8 +23,6 @@ test.each([
 	[SettingName.ReasoningSummary, "auto", { reasoning: { summary: "auto" } }],
 	[SettingName.ReasoningSummary, "concise", { reasoning: { summary: "concise" } }],
 	[SettingName.ReasoningSummary, "detailed", { reasoning: { summary: "detailed" } }],
-	[SettingName.WebSearch, "true", { tools: [{ type: "web_search" }] }],
-	[SettingName.WebSearch, "false", {}],
 	[SettingName.ServiceTier, "default", { service_tier: "default" }],
 	[SettingName.ServiceTier, "priority", { service_tier: "priority" }],
 	[SettingName.ServiceTier, "ultrafast", { service_tier: "ultrafast" }],
@@ -42,7 +40,7 @@ test.each([
 	expect(payload).toStrictEqual(expected);
 });
 
-test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.WebSearch, SettingName.ServiceTier])(
+test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.ServiceTier])(
 	"null restores pass-through behavior for %s",
 	async (name) => {
 		expect.hasAssertions();
@@ -51,7 +49,6 @@ test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.WebS
 			await Fixtures.config({
 				PI_OPENAI_VERBOSITY: "low",
 				PI_OPENAI_REASONING_SUMMARY: "none",
-				PI_OPENAI_WEB_SEARCH: "true",
 				PI_OPENAI_SERVICE_TIER: "priority",
 			}),
 		);
@@ -64,7 +61,7 @@ test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.WebS
 	},
 );
 
-test.each(["verbosity low", "reasoningSummary auto", TestCommand.EnableWebSearch, "serviceTier priority"])(
+test.each(["verbosity low", "reasoningSummary auto", TestCommand.PriorityTier])(
 	"rejects disabled feature command %s",
 	async (command) => {
 		expect.hasAssertions();
@@ -124,7 +121,6 @@ test.each([
 	"verbosity low extra",
 	"verbosity false",
 	"reasoningSummary off",
-	"webSearch 1",
 	"serviceTier auto",
 	"enabled null",
 ])("rejects invalid command %s without changing settings", async (command) => {
@@ -157,7 +153,7 @@ test("ignores unsupported providers even with settings enabled", async () => {
 });
 
 test.each([
-	["", ["enabled ", verbosityPrefix, "reasoningSummary ", webSearchPrefix, "serviceTier "]],
+	["", ["enabled ", verbosityPrefix, "reasoningSummary ", serviceTierPrefix]],
 	["  ver", [verbosityPrefix]],
 	["enabled ", [TestCommand.Enable, TestCommand.Disable]],
 	[verbosityPrefix, ["verbosity low", "verbosity medium", TestCommand.HighVerbosity, "verbosity null"]],
@@ -168,11 +164,9 @@ test.each([
 		"reasoningSummary none",
 		"reasoningSummary null",
 	]],
-	[webSearchPrefix, [TestCommand.EnableWebSearch, "webSearch false", "webSearch null"]],
-	["serviceTier ", ["serviceTier default", "serviceTier priority", "serviceTier ultrafast", "serviceTier null"]],
+	[serviceTierPrefix, ["serviceTier default", TestCommand.PriorityTier, "serviceTier ultrafast", "serviceTier null"]],
 	["  verbosity\t h", [TestCommand.HighVerbosity]],
 	["reasoningSummary n", ["reasoningSummary none", "reasoningSummary null"]],
-	[TestCommand.EnableWebSearch, [TestCommand.EnableWebSearch]],
 	["unknown ", []],
 	["constructor ", []],
 	["enabled n", []],
@@ -199,17 +193,17 @@ test("completion respects feature permissions but remains available while disabl
 	// Arrange
 	const config = OpenAISettingsConfig.defaults();
 	config.enabled = false;
-	config.webSearch.command = true;
+	config.serviceTier.command = true;
 	const controller = new OpenAISettingsController(config);
 
 	// Act
-	const completions = ["", verbosityPrefix, "webSearch f", "enabled t"].map((prefix) => controller.complete(prefix));
+	const completions = ["", verbosityPrefix, "serviceTier p", "enabled t"].map((prefix) => controller.complete(prefix));
 
 	// Assert
 	expect(completions).toStrictEqual([
-		[{ value: "enabled ", label: SettingName.Enabled }, { value: webSearchPrefix, label: SettingName.WebSearch }],
+		[{ value: "enabled ", label: SettingName.Enabled }, { value: serviceTierPrefix, label: SettingName.ServiceTier }],
 		[],
-		[{ value: "webSearch false", label: "false" }],
+		[{ value: TestCommand.PriorityTier, label: "priority" }],
 		[{ value: TestCommand.Enable, label: "true" }],
 	]);
 });

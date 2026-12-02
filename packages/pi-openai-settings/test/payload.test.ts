@@ -4,9 +4,6 @@ import { Fixtures } from "#test/fixtures";
 import { expect, test } from "vitest";
 
 const JSON_OBJECT_FORMAT = "json_object";
-const WEB_SEARCH = "web_search";
-const WEB_SEARCH_PREVIEW = "web_search_preview";
-const webSearchTypes = [WEB_SEARCH, WEB_SEARCH_PREVIEW, "web_search_preview_2025_03_11", "web_search_2025_08_26"];
 
 test.each([
 	["openai", Fixtures.model.api, true],
@@ -61,7 +58,7 @@ test("null settings leave all payload fields unchanged", async () => {
 	const payload = {
 		text: { verbosity: "medium", format: { type: JSON_OBJECT_FORMAT } },
 		reasoning: { summary: "auto", effort: "high" },
-		tools: [{ type: WEB_SEARCH_PREVIEW }],
+		tools: [{ type: "web_search_preview" }],
 		service_tier: "flex",
 		input: [],
 	};
@@ -74,13 +71,12 @@ test("null settings leave all payload fields unchanged", async () => {
 	expect(ResponsesPayload.apply({}, config)).toStrictEqual({});
 });
 
-test("sets all four fields without losing siblings or mutating the original payload", async () => {
+test("sets all settings without losing siblings or mutating the original payload", async () => {
 	expect.hasAssertions();
 	// Arrange
 	const config = await Fixtures.config({
 		PI_OPENAI_VERBOSITY: "low",
 		PI_OPENAI_REASONING_SUMMARY: "concise",
-		PI_OPENAI_WEB_SEARCH: "true",
 		PI_OPENAI_SERVICE_TIER: "priority",
 	});
 	const payload = Object.freeze({
@@ -98,7 +94,7 @@ test("sets all four fields without losing siblings or mutating the original payl
 	expect(result).toStrictEqual({
 		text: { format: { type: JSON_OBJECT_FORMAT }, verbosity: "low" },
 		reasoning: { effort: "medium", summary: "concise" },
-		tools: [{ type: "function", name: "read" }, { type: WEB_SEARCH }],
+		tools: [{ type: "function", name: "read" }],
 		service_tier: "priority",
 		input: [],
 	});
@@ -141,69 +137,4 @@ test.each([
 	// Assert
 	expect(result).toStrictEqual(expected);
 	expect(payload).toStrictEqual(original);
-});
-
-test.each(webSearchTypes)(
-	"preserves existing %s tools and their options when enabled",
-	async (type) => {
-		expect.hasAssertions();
-		// Arrange
-		const config = await Fixtures.config({ PI_OPENAI_WEB_SEARCH: "true" });
-		const payload = { tools: [{ type, search_context_size: "low" }] };
-
-		// Act
-		const result = ResponsesPayload.apply(payload, config);
-
-		// Assert
-		expect(result).toStrictEqual(payload);
-	},
-);
-
-test("adds web search only once when tools are absent", async () => {
-	expect.hasAssertions();
-	// Arrange
-	const config = await Fixtures.config({ PI_OPENAI_WEB_SEARCH: "true" });
-
-	// Act
-	const result = ResponsesPayload.apply({}, config);
-	const repeated = ResponsesPayload.apply(result, config);
-
-	// Assert
-	expect(result).toStrictEqual({ tools: [{ type: WEB_SEARCH }] });
-	expect(repeated).toStrictEqual(result);
-});
-
-test("false removes hosted web-search variants but preserves functions and other tools", async () => {
-	expect.hasAssertions();
-	// Arrange
-	const config = await Fixtures.config({ PI_OPENAI_WEB_SEARCH: "false" });
-	const keep = [{ type: "function", name: WEB_SEARCH }, { type: "file_search" }, { type: 1 }, null];
-	const payload = {
-		tools: [
-			...keep,
-			...webSearchTypes.map((type) => ({
-				type,
-			})),
-		],
-	};
-	const original = structuredClone(payload);
-
-	// Act
-	const result = ResponsesPayload.apply(payload, config);
-
-	// Assert
-	expect(result).toStrictEqual({ tools: keep });
-	expect(payload).toStrictEqual(original);
-});
-
-test.each([{}, { tools: null }, { tools: [] }])("false does not invent tools for %j", async (payload) => {
-	expect.hasAssertions();
-	// Arrange
-	const config = await Fixtures.config({ PI_OPENAI_WEB_SEARCH: "false" });
-
-	// Act
-	const result = ResponsesPayload.apply(payload, config);
-
-	// Assert
-	expect(result).toStrictEqual(payload);
 });
