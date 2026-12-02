@@ -11,6 +11,8 @@ const UNINSPECTABLE = "[Uninspectable]";
 const OBJECT_TYPE = "Object";
 const NEGATIVE_ZERO = -0;
 const FIRST_ID = 1;
+const EMPTY_FIELD_COUNT = 0;
+const MIN_GROUP_FIELDS = 2;
 
 /** @param {string} value @param {string} path @param {string} indent */
 function stringLiteral(value, path = "", indent = "") {
@@ -329,6 +331,8 @@ function prefix(path, indent) {
 	return `${indent}${path}: `;
 }
 
+/** @typedef {{path: string, indent: string}} Position */
+
 class Formatter {
 	/** @type {Set<object>} */
 	ancestors = new Set();
@@ -337,8 +341,9 @@ class Formatter {
 	/** @type {string[]} */
 	lines = [];
 
-	/** @param {unknown} value @param {string} path @param {string} indent */
-	visit(value, path, indent) {
+	/** @param {unknown} value @param {Position} position */
+	visit(value, position) {
+		const { path, indent } = position;
 		if (typeof value === "string") {
 			this.lines.push(stringLiteral(value, path, indent));
 		} else if (!isReference(value)) {
@@ -346,57 +351,70 @@ class Formatter {
 		} else if (this.ancestors.has(value)) {
 			this.lines.push(`${prefix(path, indent)}[Circular]`);
 		} else {
-			this.inspect(value, path, indent);
+			this.inspect(value, position);
 		}
 	}
 
-	/** @param {object} value @param {string} path @param {string} indent */
-	inspect(value, path, indent) {
+	/** @param {object} value @param {Position} position */
+	inspect(value, position) {
 		const start = this.lines.length;
 		this.ancestors.add(value);
 		try {
-			this.writeShape(describe(value, this.keyLabels), path, indent);
+			this.writeShape(describe(value, this.keyLabels), position);
 		} catch {
 			// A revoked proxy (or throwing inspection trap) should not hide sibling values.
 			this.lines.length = start;
-			this.lines.push(prefix(path, indent) + UNINSPECTABLE);
+			this.lines.push(prefix(position.path, position.indent) + UNINSPECTABLE);
 		} finally {
 			this.ancestors.delete(value);
 		}
 	}
 
-	/** @param {Group | string} shape @param {string} path @param {string} indent */
-	writeShape(shape, path, indent) {
+	/** @param {Group | string} shape @param {Position} position */
+	writeShape(shape, position) {
+		const { path, indent } = position;
 		if (typeof shape === "string") {
 			this.lines.push(prefix(path, indent) + shape);
 		} else if (shape.header !== undefined) {
-			this.lines.push(prefix(path, indent) + shape.header);
-			if (path !== "") {
-				indent += INDENT;
-			}
-			this.writeEntries(shape.entries, "", indent);
+			this.writeGroup(shape.entries, position, prefix(path, indent) + shape.header);
 		} else {
-			this.writeFields(shape.entries, path, indent);
+			this.writeFields(shape.entries, position);
 		}
 	}
 
-	/** @param {Iterable<Entry>} entries @param {string} path @param {string} indent */
-	writeFields(entries, path, indent) {
-		const start = this.lines.length;
-		this.writeEntries(entries, path, indent);
-		if (start === this.lines.length) {
+	/** @param {Iterable<Entry>} entries @param {Position} position @param {string} heading */
+	writeGroup(entries, position, heading) {
+		this.lines.push(heading);
+		let { indent } = position;
+		if (position.path !== "") {
+			indent += INDENT;
+		}
+		this.writeEntries(entries, { path: "", indent });
+	}
+
+	/** @param {Iterable<Entry>} entries @param {Position} position */
+	writeFields(entries, position) {
+		const members = [...entries];
+		const { path, indent } = position;
+		const needsHeading = path !== "" && members.length >= MIN_GROUP_FIELDS;
+		if (members.length === EMPTY_FIELD_COUNT) {
 			this.lines.push(`${prefix(path, indent)}{}`);
+		} else if (needsHeading) {
+			this.writeGroup(members, position, `${indent}${path}:`);
+		} else {
+			this.writeEntries(members, position);
 		}
 	}
 
-	/** @param {Iterable<Entry>} entries @param {string} path @param {string} indent */
-	writeEntries(entries, path, indent) {
+	/** @param {Iterable<Entry>} entries @param {Position} position */
+	writeEntries(entries, position) {
+		const { path, indent } = position;
 		for (const entry of entries) {
 			const child = childPath(path, entry.label);
 			if ("literal" in entry) {
 				this.lines.push(`${indent}${child}: ${entry.literal}`);
 			} else {
-				this.visit(entry.value, child, indent);
+				this.visit(entry.value, { path: child, indent });
 			}
 		}
 	}
@@ -418,6 +436,6 @@ function formatConsoleArgument(/** @type {unknown} */ value) {
 /** @param {unknown} value */
 function format(value) {
 	const formatter = new Formatter();
-	formatter.visit(value, "", "");
+	formatter.visit(value, { path: "", indent: "" });
 	return formatter.lines.join("\n");
 }

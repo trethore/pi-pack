@@ -83,14 +83,30 @@ test.each([
 	},
 	{
 		name: "Nested arrays and objects",
-		code: 'text([{ files: ["a.js", "b.js"] }, [false]])',
+		code: 'text([{ title: "src", files: ["a.js", "b.js"] }, [false]])',
 		expected: dedent`
 			Array(2)
-			0.files: Array(2)
-			  0: "a.js"
-			  1: "b.js"
+			0:
+			  title: "src"
+			  files: Array(2)
+			    0: "a.js"
+			    1: "b.js"
 			1: Array(1)
 			  0: false
+		`,
+	},
+	{
+		name: "Single-field paths stay inline until a nested object branches",
+		code: 'text(new Map([["draft", [{ author: { name: "Ada", id: 7 }, meta: { year: 2026 } }, { id: 2 }]]]))',
+		expected: dedent`
+			Map(1)
+			draft: Array(2)
+			  0:
+			    author:
+			      name: "Ada"
+			      id: 7
+			    meta.year: 2026
+			  1.id: 2
 		`,
 	},
 	{
@@ -140,6 +156,17 @@ test.each([
 		`,
 	},
 	{
+		name: "Map object values group fields under the key",
+		code: 'text(new Map([["draft", { title: "Intro", content: "Hello" }], ["empty", {}]]))',
+		expected: dedent`
+			Map(2)
+			draft:
+			  title: "Intro"
+			  content: "Hello"
+			empty: {}
+		`,
+	},
+	{
 		name: "Map key types stay distinct",
 		code: 'text(new Map([[1, "number"], ["1", "string"], [1n, "bigint"], [false, "boolean"]]))',
 		expected: dedent`
@@ -173,8 +200,9 @@ test.each([
 			map: Map(2)
 			  [Symbol(tag)#1]: 1
 			  [Symbol(tag)#2]: 2
-			fields[Symbol(tag)#2]: 3
-			fields[Symbol(tag)#1]: 4
+			fields:
+			  [Symbol(tag)#2]: 3
+			  [Symbol(tag)#1]: 4
 		`,
 	},
 	{
