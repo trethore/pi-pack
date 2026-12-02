@@ -8,8 +8,10 @@ const TestCommand = {
 } as const;
 
 const Fixtures = {
-	async config(env: NodeJS.ProcessEnv = {}): Promise<OpenAISettingsConfig> {
-		const config = await OpenAISettingsConfig.read({ ...env, PI_OPENAI_CONFIG: "false" });
+	async config(settings = ""): Promise<OpenAISettingsConfig> {
+		const config = await OpenAISettingsConfig.read({
+			PI_OPENAI_SETTINGS: ["readConfig=false", settings].filter(Boolean).join(","),
+		});
 		for (const feature of Object.values(config)) {
 			if (typeof feature !== "boolean") {
 				feature.command = true;

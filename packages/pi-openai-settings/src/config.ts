@@ -1,18 +1,10 @@
 /* eslint-disable unicorn/no-null -- Null explicitly leaves provider settings unchanged. */
 import { configFilename, SettingName } from "#src/constants";
 import { SettingsFile } from "#src/settings-file";
-import type { ValueOf } from "@a-box-of-scraps/ts-utils";
 import { ConfigScope, readConfig } from "@pi-pack/config";
 import { z } from "zod";
 
-const EnvironmentVariable = {
-	Config: "PI_OPENAI_CONFIG",
-	Enabled: "PI_OPENAI_ENABLED",
-	Verbosity: "PI_OPENAI_VERBOSITY",
-	ReasoningSummary: "PI_OPENAI_REASONING_SUMMARY",
-	ServiceTier: "PI_OPENAI_SERVICE_TIER",
-} as const;
-type EnvironmentVariable = ValueOf<typeof EnvironmentVariable>;
+const ENVIRONMENT_NAME = "PI_OPENAI_SETTINGS";
 
 const InputLiteral = {
 	True: "true",
@@ -40,9 +32,6 @@ const Feature = {
 		if (value !== undefined) {
 			feature.value = value;
 		}
-	},
-	valueSchema<Value extends z.ZodType>(feature: { unwrap: () => { shape: { value: Value } } }): Value {
-		return feature.unwrap().shape.value;
 	},
 	schema<Value extends z.ZodType>(value: Value) {
 		return z.object({ value: value.nullable().default(null), command: z.boolean().default(false) }).prefault({});
@@ -84,15 +73,40 @@ const SettingValue = {
 	},
 };
 
+const environmentSchema = z.strictObject({
+	readConfig: z.boolean().optional(),
+	enabled: z.boolean().optional(),
+	verbosity: z.enum(Verbosity).nullable().optional(),
+	reasoningSummary: z.enum(ReasoningSummary).nullable().optional(),
+	serviceTier: z.enum(ServiceTier).nullable().optional(),
+});
+
 const Environment = {
-	read<Value>(env: NodeJS.ProcessEnv, name: EnvironmentVariable, valueSchema: z.ZodType<Value>): Value | undefined {
-		const raw = env[name];
-		if (raw === undefined) {
-			return undefined;
+	addEntry(entries: Map<string, unknown>, entry: string): void {
+		const [key = "", value = "", extra] = entry.split("=").map((part) => part.trim());
+		const malformed = key === "" || value === "" || extra !== undefined;
+		if (malformed) {
+			throw new Error(`Invalid ${ENVIRONMENT_NAME}: expected key=value, got "${entry}".`);
 		}
-		const result = valueSchema.safeParse(SettingValue.parse(raw));
+		if (!Object.hasOwn(environmentSchema.shape, key)) {
+			throw new Error(`Invalid ${ENVIRONMENT_NAME}: unknown key "${key}".`);
+		}
+		if (entries.has(key)) {
+			throw new Error(`Invalid ${ENVIRONMENT_NAME}: duplicate key "${key}".`);
+		}
+		entries.set(key, SettingValue.parse(value));
+	},
+	read(raw = ""): z.infer<typeof environmentSchema> {
+		const entries = new Map<string, unknown>();
+		if (raw.trim() === "") {
+			return {};
+		}
+		for (const entry of raw.split(",")) {
+			Environment.addEntry(entries, entry);
+		}
+		const result = environmentSchema.safeParse(Object.fromEntries(entries));
 		if (!result.success) {
-			throw new Error(`Invalid ${name}: ${z.prettifyError(result.error)}`);
+			throw new Error(`Invalid ${ENVIRONMENT_NAME}: ${z.prettifyError(result.error)}`);
 		}
 		return result.data;
 	},
@@ -129,25 +143,15 @@ const OpenAISettingsConfig = {
 		return schema.parse({});
 	},
 	async read(this: void, env: NodeJS.ProcessEnv = process.env): Promise<OpenAISettingsConfig> {
+		const overrides = Environment.read(env[ENVIRONMENT_NAME]);
 		let config = OpenAISettingsConfig.defaults();
-		if (Environment.read(env, EnvironmentVariable.Config, z.boolean()) ?? true) {
+		if (overrides.readConfig !== false) {
 			config = await readConfig(configFilename, { scope: ConfigScope.Global }, schema) ?? config;
 		}
-		config.enabled = Environment.read(env, EnvironmentVariable.Enabled, z.boolean()) ?? config.enabled;
-		const { shape } = schema;
-		// Null is an explicit override, not a fallback to the file's value.
-		Feature.override(
-			config.verbosity,
-			Environment.read(env, EnvironmentVariable.Verbosity, Feature.valueSchema(shape.verbosity)),
-		);
-		Feature.override(
-			config.reasoningSummary,
-			Environment.read(env, EnvironmentVariable.ReasoningSummary, Feature.valueSchema(shape.reasoningSummary)),
-		);
-		Feature.override(
-			config.serviceTier,
-			Environment.read(env, EnvironmentVariable.ServiceTier, Feature.valueSchema(shape.serviceTier)),
-		);
+		config.enabled = overrides.enabled ?? config.enabled;
+		Feature.override(config.verbosity, overrides.verbosity);
+		Feature.override(config.reasoningSummary, overrides.reasoningSummary);
+		Feature.override(config.serviceTier, overrides.serviceTier);
 		return config;
 	},
 	save(this: void, name: string, raw: string): Promise<void> {

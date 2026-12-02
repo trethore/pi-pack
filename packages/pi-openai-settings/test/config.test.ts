@@ -39,7 +39,7 @@ test("reads the shipped JSONC example from the global agent directory", async ()
 	);
 
 	// Act
-	const config = await OpenAISettingsConfig.read({});
+	const config = await OpenAISettingsConfig.read({ PI_OPENAI_SETTINGS: "" });
 
 	// Assert
 	expect(config).toStrictEqual({
@@ -74,11 +74,8 @@ test("environment overrides file values without changing command permissions", a
 
 	// Act
 	const config = await OpenAISettingsConfig.read({
-		PI_OPENAI_CONFIG: "true",
-		PI_OPENAI_ENABLED: "true",
-		PI_OPENAI_VERBOSITY: "low",
-		PI_OPENAI_REASONING_SUMMARY: "detailed",
-		PI_OPENAI_SERVICE_TIER: "ultrafast",
+		PI_OPENAI_SETTINGS:
+			" readConfig=true, enabled = true,verbosity=low,reasoningSummary=detailed,serviceTier=ultrafast",
 	});
 
 	// Assert
@@ -100,9 +97,7 @@ test("explicit null environment values override configured settings", async () =
 
 	// Act
 	const config = await OpenAISettingsConfig.read({
-		PI_OPENAI_VERBOSITY: "null",
-		PI_OPENAI_REASONING_SUMMARY: "null",
-		PI_OPENAI_SERVICE_TIER: "null",
+		PI_OPENAI_SETTINGS: "verbosity=null,reasoningSummary=null,serviceTier=null",
 	});
 
 	// Assert
@@ -111,16 +106,13 @@ test("explicit null environment values override configured settings", async () =
 	}
 });
 
-test("disabling PI_OPENAI_CONFIG skips even malformed global config while applying environment", async () => {
+test("readConfig=false skips even malformed global config while applying environment", async () => {
 	expect.hasAssertions();
 	// Arrange
 	await writeFile(fixture.path, "invalid json");
 
 	// Act
-	const config = await OpenAISettingsConfig.read({
-		PI_OPENAI_CONFIG: "false",
-		PI_OPENAI_ENABLED: "false",
-	});
+	const config = await OpenAISettingsConfig.read({ PI_OPENAI_SETTINGS: "readConfig=false,enabled=false" });
 
 	// Assert
 	expect(getAgentDir).not.toHaveBeenCalled();
@@ -130,8 +122,7 @@ test("disabling PI_OPENAI_CONFIG skips even malformed global config while applyi
 test("reads process environment by default", async () => {
 	expect.hasAssertions();
 	// Arrange
-	vi.stubEnv("PI_OPENAI_CONFIG", "false");
-	vi.stubEnv("PI_OPENAI_ENABLED", "false");
+	vi.stubEnv("PI_OPENAI_SETTINGS", "readConfig=false,enabled=false");
 
 	// Act
 	const config = await OpenAISettingsConfig.read();
@@ -141,16 +132,22 @@ test("reads process environment by default", async () => {
 });
 
 test.each([
-	["PI_OPENAI_CONFIG", "null"],
-	["PI_OPENAI_ENABLED", "1"],
-	["PI_OPENAI_VERBOSITY", "verbose"],
-	["PI_OPENAI_REASONING_SUMMARY", "false"],
-	["PI_OPENAI_SERVICE_TIER", "auto"],
-	["PI_OPENAI_VERBOSITY", ""],
-])("rejects invalid environment %s=%s", async (name, value) => {
+	"readConfig=null",
+	"enabled=1",
+	"verbosity=verbose",
+	"reasoningSummary=false",
+	"serviceTier=auto",
+	"verbosity=",
+	"unknown=true",
+	"enabled=true,enabled=false",
+	"enabled",
+	"enabled=true,",
+	"=true",
+	"enabled=true=false",
+])("rejects invalid environment settings %s", async (settings) => {
 	expect.hasAssertions();
 	// Arrange
-	const env = { [name]: value };
+	const env = { PI_OPENAI_SETTINGS: settings };
 
 	// Act
 	function read(): Promise<OpenAISettingsConfig> {
@@ -158,7 +155,7 @@ test.each([
 	}
 
 	// Assert
-	await expect(read()).rejects.toThrow(`Invalid ${name}:`);
+	await expect(read()).rejects.toThrow("Invalid PI_OPENAI_SETTINGS:");
 });
 
 test.each([

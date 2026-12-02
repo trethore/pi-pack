@@ -42,7 +42,7 @@ test("does not support a missing model", () => {
 test.each([undefined, null, [], "payload", true])("ignores non-object payload %j", async (payload) => {
 	expect.hasAssertions();
 	// Arrange
-	const config = await Fixtures.config({ PI_OPENAI_VERBOSITY: "high" });
+	const config = await Fixtures.config("verbosity=high");
 
 	// Act
 	const result = ResponsesPayload.apply(payload, config);
@@ -74,11 +74,7 @@ test("null settings leave all payload fields unchanged", async () => {
 test("sets all settings without losing siblings or mutating the original payload", async () => {
 	expect.hasAssertions();
 	// Arrange
-	const config = await Fixtures.config({
-		PI_OPENAI_VERBOSITY: "low",
-		PI_OPENAI_REASONING_SUMMARY: "concise",
-		PI_OPENAI_SERVICE_TIER: "priority",
-	});
+	const config = await Fixtures.config("verbosity=low,reasoningSummary=concise,serviceTier=priority");
 	const payload = Object.freeze({
 		text: Object.freeze({ format: { type: JSON_OBJECT_FORMAT }, verbosity: "high" }),
 		reasoning: Object.freeze({ effort: "medium", summary: "auto" }),
@@ -104,11 +100,7 @@ test("sets all settings without losing siblings or mutating the original payload
 test.each([{}, { text: null, reasoning: [] }])("creates missing nested objects for %j", async (payload) => {
 	expect.hasAssertions();
 	// Arrange
-	const config = await Fixtures.config({
-		PI_OPENAI_VERBOSITY: "medium",
-		PI_OPENAI_REASONING_SUMMARY: "detailed",
-		PI_OPENAI_SERVICE_TIER: "ultrafast",
-	});
+	const config = await Fixtures.config("verbosity=medium,reasoningSummary=detailed,serviceTier=ultrafast");
 
 	// Act
 	const result = ResponsesPayload.apply(payload, config);
@@ -128,7 +120,7 @@ test.each([
 ])("none removes only reasoning.summary in %j", async (payload, expected) => {
 	expect.hasAssertions();
 	// Arrange
-	const config = await Fixtures.config({ PI_OPENAI_REASONING_SUMMARY: "none" });
+	const config = await Fixtures.config("reasoningSummary=none");
 	const original = structuredClone(payload);
 
 	// Act

@@ -34,9 +34,7 @@ beforeEach(async () => {
 	fixture.directory = join(fixture.root, "agent");
 	fixture.path = join(fixture.directory, configFilename);
 	vi.mocked(getAgentDir).mockReturnValue(fixture.directory);
-	for (const name of ["CONFIG", "ENABLED", "VERBOSITY", "REASONING_SUMMARY", "SERVICE_TIER"]) {
-		vi.stubEnv(`PI_OPENAI_${name}`, undefined);
-	}
+	vi.stubEnv("PI_OPENAI_SETTINGS", undefined);
 });
 
 afterEach(async () => {
@@ -72,7 +70,7 @@ test("preserves comments, permissions, unknown fields, and unrelated file values
 		'{\n\t// keep this comment\n\t"verbosity": { "value": "low", "command": true },\n\t"serviceTier": { "value": "default" },\n\t"custom": { "keep": true },\n}\n';
 	await fixture.write(original);
 	const controller = new OpenAISettingsController(
-		await OpenAISettingsConfig.read({ PI_OPENAI_SERVICE_TIER: "priority" }),
+		await OpenAISettingsConfig.read({ PI_OPENAI_SETTINGS: "serviceTier=priority" }),
 	);
 
 	// Act
@@ -119,7 +117,9 @@ test("persists commands even when global config reading is disabled", async () =
 	expect.hasAssertions();
 	// Arrange
 	await fixture.write('{"verbosity": {"value": "low", "command": true}}');
-	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read({ PI_OPENAI_CONFIG: "false" }));
+	const controller = new OpenAISettingsController(
+		await OpenAISettingsConfig.read({ PI_OPENAI_SETTINGS: "readConfig=false" }),
+	);
 
 	// Act
 	await controller.command(TestCommand.Disable);
@@ -135,7 +135,7 @@ test("persists commands even when global config reading is disabled", async () =
 test("environment overrides persisted values only on reload", async () => {
 	expect.hasAssertions();
 	// Arrange
-	const env = { PI_OPENAI_ENABLED: "false" };
+	const env = { PI_OPENAI_SETTINGS: "enabled=false" };
 	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read(env));
 
 	// Act

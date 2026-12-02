@@ -46,11 +46,7 @@ test.each([SettingName.Verbosity, SettingName.ReasoningSummary, SettingName.Serv
 		expect.hasAssertions();
 		// Arrange
 		const controller = new OpenAISettingsController(
-			await Fixtures.config({
-				PI_OPENAI_VERBOSITY: "low",
-				PI_OPENAI_REASONING_SUMMARY: "none",
-				PI_OPENAI_SERVICE_TIER: "priority",
-			}),
+			await Fixtures.config("verbosity=low,reasoningSummary=none,serviceTier=priority"),
 		);
 
 		// Act
@@ -84,7 +80,7 @@ test("the master switch remains available and preserves values across disable/en
 	expect.hasAssertions();
 	// Arrange
 	const controller = new OpenAISettingsController(
-		await Fixtures.config({ PI_OPENAI_ENABLED: "false", PI_OPENAI_VERBOSITY: "low" }),
+		await Fixtures.config("enabled=false,verbosity=low"),
 	);
 
 	// Act
@@ -143,7 +139,7 @@ test.each([
 test("ignores unsupported providers even with settings enabled", async () => {
 	expect.hasAssertions();
 	// Arrange
-	const controller = new OpenAISettingsController(await Fixtures.config({ PI_OPENAI_VERBOSITY: "low" }));
+	const controller = new OpenAISettingsController(await Fixtures.config("verbosity=low"));
 
 	// Act
 	const result = controller.apply({}, { provider: "custom", api: "openai-responses" });
