@@ -27,16 +27,16 @@
     "build": "node ../../scripts/build-package.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-codemode": "1.7.0",
+    "@earendil-works/pi-codemode": "1.8.0",
     "dedent": "^1.7.2"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-ai": "1.8.0",
     "typebox": "^1.0.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-tui": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
     "typebox": "*"
   },
   "pi": {

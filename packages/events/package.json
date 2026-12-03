@@ -12,6 +12,6 @@
     "build": "node ../../scripts/build-package.ts"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "1.7.0"
+    "@earendil-works/pi-coding-agent": "1.8.0"
   }
 }
