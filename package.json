@@ -18,6 +18,9 @@
   "license": "MIT",
   "author": "Titouan Réthoré",
   "type": "module",
+  "imports": {
+    "#quickjs-plugin": "./scripts/quickjs-plugin.ts"
+  },
   "workspaces": [
     "packages/*"
   ],

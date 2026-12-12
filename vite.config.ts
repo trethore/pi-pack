@@ -1,3 +1,4 @@
+import { quickjsPlugin } from "#quickjs-plugin";
 import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { resolve } from "node:path";
@@ -21,6 +22,7 @@ const dependencies = ["dependencies", "peerDependencies", "optionalDependencies"
 });
 
 export default defineConfig({
+	plugins: [quickjsPlugin],
 	resolve: {
 		alias: [{ find: /^#src\/(?<module>.+)$/, replacement: resolve("src/$1.ts") }],
 	},

@@ -1,13 +1,12 @@
-/// <reference types="vite/client" />
-import formatterSource from "#sandbox-format?raw";
+import formatterSource from "#sandbox/format/index?quickjs";
 import dedent from "dedent";
 
 const prefix = dedent`
-	const text = value => globalThis.text(format(value));
+	const text = value => globalThis.text(quickjsModule.format(value));
 	const console = Object.freeze(Object.fromEntries(
 		Object.entries(globalThis.console).map(([level, emit]) => [
 			level,
-			(...args) => emit(...args.map(formatConsoleArgument)),
+			(...args) => emit(...args.map(quickjsModule.formatConsoleArgument)),
 		]),
 	));
 	const result = await (async () => {
