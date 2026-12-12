@@ -4,13 +4,14 @@
 // Collections always supply a heading (type and size). Plain objects let the layout choose one.
 /** @typedef {{ header?: string, entries: Iterable<Entry> }} Group */
 
-/** @typedef {Map<object | symbol, string>} KeyLabels */
+/** @typedef {Map<object | symbol, string>} IdentityLabels */
 
 const LINE_BREAK = /\r\n|[\r\n\u2028\u2029]/u;
 const INDENT = "  ";
 const FIRST_FENCE = '"""';
 const UNINSPECTABLE = "[Uninspectable]";
 const OBJECT_TYPE = "Object";
+const STRING_TYPE = "String";
 const NEGATIVE_ZERO = -0;
 const FIRST_ID = 1;
 const EMPTY_FIELD_COUNT = 0;
@@ -47,10 +48,10 @@ function formatConsoleArgument(/** @type {unknown} */ value) {
 }
 
 class Formatter {
-	/** @type {Map<object, string>} */
-	ancestors = new Map();
-	/** @type {KeyLabels} */
-	keyLabels = new Map();
+	/** @type {Map<object, {path: string, kind: "Circular" | "Ref"}>} */
+	references = new Map();
+	/** @type {IdentityLabels} */
+	labels = new Map();
 	/** @type {string[]} */
 	lines = [];
 
@@ -60,13 +61,13 @@ class Formatter {
 		if (typeof value === "string") {
 			this.lines.push(stringLiteral(value, path, indent));
 		} else if (!isReference(value)) {
-			this.lines.push(prefix(path, indent) + scalar(value));
+			this.lines.push(prefix(path, indent) + scalar(value, this.labels));
 		} else {
-			const target = this.ancestors.get(value);
+			const target = this.references.get(value);
 			if (target === undefined) {
 				this.inspect(value, position);
 			} else {
-				this.lines.push(`${prefix(path, indent)}[Circular ${target}]`);
+				this.lines.push(`${prefix(path, indent)}[${target.kind} ${target.path}]`);
 			}
 		}
 	}
@@ -74,15 +75,32 @@ class Formatter {
 	/** @param {object} value @param {Position} position */
 	inspect(value, position) {
 		const start = this.lines.length;
-		this.ancestors.set(value, position.absolutePath);
+		// Only a back edge into the active traversal is a cycle. Later visits reuse the first path.
+		this.references.set(value, { path: position.absolutePath, kind: "Circular" });
+		const checkpoint = this.references.size;
 		try {
-			this.writeShape(describeReference(value, this.keyLabels), position);
+			this.writeShape(describeReference(value, this.labels), position);
 		} catch {
 			// A revoked proxy (or throwing inspection trap) should not hide sibling values.
 			this.lines.length = start;
+			this.discardReferencesAfter(checkpoint);
 			this.lines.push(prefix(position.path, position.indent) + UNINSPECTABLE);
-		} finally {
-			this.ancestors.delete(value);
+		}
+		this.references.set(value, { path: position.absolutePath, kind: "Ref" });
+	}
+
+	/** @param {number} checkpoint */
+	discardReferencesAfter(checkpoint) {
+		if (this.references.size === checkpoint) {
+			return;
+		}
+		// Insertion order matches the traversal, even when a reference changes from active to complete.
+		// Drop descendants whose printed paths disappeared with the failed group.
+		let index = 0;
+		for (const value of this.references.keys()) {
+			if (index++ >= checkpoint) {
+				this.references.delete(value);
+			}
 		}
 	}
 
@@ -155,22 +173,22 @@ function prefix(path, indent) {
 	return `${indent}${path}: `;
 }
 
-/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
+/** @param {object} value @param {IdentityLabels} labels @returns {Group | string} */
 function describeReference(value, labels) {
 	if (value instanceof Error) {
 		return { header: errorHeading(value), entries: errorFields(value, labels) };
 	}
 	if (typeof value === "function") {
-		return functionLabel(value, typeName(value));
+		return { header: functionLabel(value, typeName(value)), entries: fields(value, labels) };
 	}
 	return describeCollection(value, labels) ?? describeObject(value, labels);
 }
 
-/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
+/** @param {object} value @param {IdentityLabels} labels @returns {Group | string} */
 function describeObject(value, labels) {
 	const type = typeName(value);
 	if (type !== OBJECT_TYPE) {
-		return builtinLabel(value, type);
+		return { header: builtinLabel(value, type, labels), entries: fields(value, labels) };
 	}
 	const name = className(value);
 	if (name === undefined) {
@@ -183,25 +201,34 @@ function describeObject(value, labels) {
 	return { header: name, entries };
 }
 
-/** @param {object} value @param {KeyLabels} labels @returns {Group | undefined} */
+/** @param {object} value @param {IdentityLabels} labels @returns {Group | undefined} */
 function describeCollection(value, labels) {
 	if (Array.isArray(value)) {
 		return { header: `Array(${value.length})`, entries: fields(value, labels) };
 	}
 	if (value instanceof Map) {
-		return { header: `Map(${builtinSize(Map.prototype, "size", value)})`, entries: mapEntries(value, labels) };
+		return {
+			header: `Map(${builtinSize(Map.prototype, "size", value)})`,
+			entries: withFields(mapEntries(value, labels), value, labels),
+		};
 	}
 	if (value instanceof Set) {
 		return {
 			header: `Set(${builtinSize(Set.prototype, "size", value)})`,
-			entries: indexed(Set.prototype.values.call(value)),
+			entries: withFields(indexed(Set.prototype.values.call(value)), value, labels),
 		};
 	}
 	if (isTypedArray(value)) {
 		const length = builtinSize(Uint8Array.prototype, "length", value);
-		return { header: `${typeName(value)}(${length})`, entries: indexed(Uint8Array.prototype.values.call(value)) };
+		return { header: `${typeName(value)}(${length})`, entries: fields(value, labels) };
 	}
-	return undefined;
+	return describeBuffer(value, labels);
+}
+
+/** @param {Iterable<Entry>} entries @param {object} value @param {IdentityLabels} labels @returns {Generator<Entry>} */
+function* withFields(entries, value, labels) {
+	yield* entries;
+	yield* fields(value, labels);
 }
 
 /** @param {object} value @returns {value is { length: number } & Iterable<number | bigint>} */
@@ -209,7 +236,7 @@ function isTypedArray(value) {
 	return ArrayBuffer.isView(value) && !(value instanceof DataView);
 }
 
-/** @param {string | symbol} key @param {KeyLabels} labels */
+/** @param {string | symbol} key @param {IdentityLabels} labels */
 function fieldLabel(key, labels) {
 	if (typeof key === "symbol") {
 		return `[${identityLabel(key, labels)}]`;
@@ -230,23 +257,44 @@ function singleLine(label) {
 	return label.replaceAll("\u2028", String.raw`\u2028`).replaceAll("\u2029", String.raw`\u2029`);
 }
 
-/** @param {object} value @param {string | symbol} key @param {KeyLabels} labels */
+/** @param {object} value @param {string | symbol} key @param {IdentityLabels} labels */
 function propertyLabel(value, key, labels) {
-	const arrayIndex = Array.isArray(value) && typeof key === "string" && /^(?:0|[1-9]\d*)$/u.test(key)
-		&& Number(key) < value.length;
-	if (arrayIndex) {
-		return key;
+	// A Map can hold an entry and an own property with the same string or symbol key.
+	const collision = value instanceof Map && Map.prototype.has.call(value, key);
+	if (collision) {
+		return childPath("[Own]", fieldLabel(key, labels));
+	}
+	const index = typeof key === "string" && /^(?:0|[1-9]\d*)$/u.test(key);
+	if (index) {
+		return numericPropertyLabel(value, key, labels);
 	}
 	return fieldLabel(key, labels);
 }
 
-/** @param {object} value @param {KeyLabels} labels @returns {Generator<Entry>} */
+/** @param {object} value @param {string} key @param {IdentityLabels} labels */
+function numericPropertyLabel(value, key, labels) {
+	const arrayIndex = Array.isArray(value) && Number(key) < value.length;
+	const indexedValue = arrayIndex || isTypedArray(value);
+	if (indexedValue) {
+		return key;
+	}
+	// A boxed string's characters are already present in its heading.
+	const character = typeName(value) === STRING_TYPE && Number(key) < String.prototype.valueOf.call(value).length;
+	if (character) {
+		return undefined;
+	}
+	return fieldLabel(key, labels);
+}
+
+/** @param {object} value @param {IdentityLabels} labels @returns {Generator<Entry>} */
 function* fields(value, labels) {
 	for (const key of Reflect.ownKeys(value)) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, key);
 		if (descriptor?.enumerable === true) {
 			const label = propertyLabel(value, key, labels);
-			yield fieldEntry(label, descriptor);
+			if (label !== undefined) {
+				yield fieldEntry(label, descriptor);
+			}
 		}
 	}
 }
@@ -289,7 +337,7 @@ function errorString(error, key) {
 	return undefined;
 }
 
-/** @param {Error} error @param {KeyLabels} labels @returns {Generator<Entry>} */
+/** @param {Error} error @param {IdentityLabels} labels @returns {Generator<Entry>} */
 function* errorFields(error, labels) {
 	for (const entry of fields(error, labels)) {
 		if (!ERROR_METADATA.has(entry.label)) {
@@ -393,22 +441,42 @@ function functionLabel(value, type) {
 	return `[${type}]`;
 }
 
-/** @param {object} value @param {string} type */
-function bufferLabel(value, type) {
+/** @param {object} value @param {IdentityLabels} labels @returns {Group | undefined} */
+function describeBuffer(value, labels) {
 	if (value instanceof DataView) {
-		if (Reflect.get(value.buffer, "detached") === true) {
-			return "DataView { <detached> }";
-		}
-		return `DataView { byteLength: ${value.byteLength}, byteOffset: ${value.byteOffset} }`;
+		return describeDataView(value, labels);
 	}
 	const buffer = value instanceof ArrayBuffer || value instanceof SharedArrayBuffer;
 	if (buffer) {
-		if (Reflect.get(value, "detached") === true) {
-			return `${type} { <detached> }`;
+		const type = typeName(value);
+		if (isDetached(value)) {
+			return { header: `${type} { <detached> }`, entries: fields(value, labels) };
 		}
-		return `${type}(${value.byteLength})`;
+		const bytes = new Uint8Array(value);
+		return { header: `${type}(${bytes.length})`, entries: withFields(indexed(bytes), value, labels) };
 	}
 	return undefined;
+}
+
+/** @param {DataView} value @param {IdentityLabels} labels @returns {Group} */
+function describeDataView(value, labels) {
+	/** @type {ArrayBufferLike} */
+	const buffer = Reflect.get(DataView.prototype, "buffer", value);
+	if (isDetached(buffer)) {
+		return { header: "DataView { <detached> }", entries: fields(value, labels) };
+	}
+	const length = builtinSize(DataView.prototype, "byteLength", value);
+	const offset = builtinSize(DataView.prototype, "byteOffset", value);
+	const bytes = new Uint8Array(buffer, offset, length);
+	return {
+		header: `DataView { byteLength: ${length}, byteOffset: ${offset} }`,
+		entries: withFields(indexed(bytes), value, labels),
+	};
+}
+
+/** @param {ArrayBufferLike} buffer */
+function isDetached(buffer) {
+	return buffer instanceof ArrayBuffer && Reflect.get(ArrayBuffer.prototype, "detached", buffer) === true;
 }
 
 const UNKNOWN_ENTRIES = "<entries unknown>";
@@ -420,8 +488,8 @@ const opaqueStates = new Map([
 	["Promise", "<state unknown>"],
 ]);
 
-/** @param {object} value @param {string} type */
-function builtinLabel(value, type) {
+/** @param {object} value @param {string} type @param {IdentityLabels} labels */
+function builtinLabel(value, type, labels) {
 	const state = opaqueStates.get(type);
 	if (state !== undefined) {
 		return `${type} { ${state} }`;
@@ -432,7 +500,7 @@ function builtinLabel(value, type) {
 	if (value instanceof RegExp) {
 		return RegExp.prototype.toString.call(value);
 	}
-	return boxedLabel(value, type) ?? bufferLabel(value, type) ?? `[${labelText(type)}]`;
+	return boxedLabel(value, type, labels) ?? `[${labelText(type)}]`;
 }
 
 /** @param {Date} value */
@@ -443,21 +511,21 @@ function dateLabel(value) {
 	return Date.prototype.toISOString.call(value);
 }
 
-/** @param {object} value @param {string} type */
-function boxedLabel(value, type) {
+/** @param {object} value @param {string} type @param {IdentityLabels} labels */
+function boxedLabel(value, type, labels) {
 	for (const wrapper of [Boolean, Number, String, BigInt, Symbol]) {
 		if (value instanceof wrapper) {
 			const primitive = wrapper.prototype.valueOf.call(value);
 			if (typeof primitive === "string") {
 				return `${type}(${stringLiteral(primitive)})`;
 			}
-			return `${type}(${scalar(primitive)})`;
+			return `${type}(${scalar(primitive, labels)})`;
 		}
 	}
 	return undefined;
 }
 
-/** @param {unknown} key @param {unknown} value @param {KeyLabels} labels @returns {Entry} */
+/** @param {unknown} key @param {unknown} value @param {IdentityLabels} labels @returns {Entry} */
 function mapEntry(key, value, labels) {
 	if (isReference(key)) {
 		return { label: identityLabel(key, labels), value: { key, value } };
@@ -466,39 +534,24 @@ function mapEntry(key, value, labels) {
 	if (property) {
 		return { label: fieldLabel(key, labels), value };
 	}
-	return { label: `[${scalar(key)}]`, value };
+	return { label: `[${scalar(key, labels)}]`, value };
 }
 
-/** @param {object | symbol} key @param {KeyLabels} labels */
+/** @param {object | symbol} key @param {IdentityLabels} labels */
 function identityLabel(key, labels) {
 	const prior = labels.get(key);
 	if (prior !== undefined) {
 		return prior;
 	}
-	const type = identityType(key);
-	const label = `${type}#${labels.size + FIRST_ID}`;
+	let label = `#${labels.size + FIRST_ID}`;
+	if (typeof key === "symbol") {
+		label = labelText(String(key)) + label;
+	}
 	labels.set(key, label);
 	return label;
 }
 
-/** @param {object | symbol} key */
-function identityType(key) {
-	if (typeof key === "symbol") {
-		return labelText(String(key));
-	}
-	try {
-		const type = typeName(key);
-		if (type === OBJECT_TYPE) {
-			return className(key) ?? type;
-		}
-		return labelText(type);
-	} catch {
-		// A revoked proxy still needs an identity label.
-		return OBJECT_TYPE;
-	}
-}
-
-/** @param {Map<unknown, unknown>} map @param {KeyLabels} labels @returns {Generator<Entry>} */
+/** @param {Map<unknown, unknown>} map @param {IdentityLabels} labels @returns {Generator<Entry>} */
 function* mapEntries(map, labels) {
 	for (const [key, value] of Map.prototype.entries.call(map)) {
 		yield mapEntry(key, value, labels);
@@ -508,7 +561,7 @@ function* mapEntries(map, labels) {
 // Read built-in metadata from its prototype, not from potentially shadowing accessors.
 /** @param {object} prototype @param {string} key @param {object} receiver */
 function builtinSize(prototype, key, receiver) {
-	return String(Reflect.get(prototype, key, receiver));
+	return Number(Reflect.get(prototype, key, receiver));
 }
 
 /** @param {string} value @param {string} path @param {string} indent */
@@ -537,8 +590,11 @@ function blockFence(value, indent) {
 	return fence;
 }
 
-/** @param {unknown} value */
-function scalar(value) {
+/** @param {unknown} value @param {IdentityLabels} labels */
+function scalar(value, labels) {
+	if (typeof value === "symbol") {
+		return identityLabel(value, labels);
+	}
 	if (typeof value === "bigint") {
 		return `${value}n`;
 	}

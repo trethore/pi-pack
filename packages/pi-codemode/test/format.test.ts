@@ -1,8 +1,10 @@
+import { referenceCases } from "#test/format-references";
 import { Harness } from "#test/harness";
 import dedent from "dedent";
 import { expect, test } from "vitest";
 
 test.each([
+	...referenceCases,
 	{
 		name: "String versus boolean",
 		code: 'text(["true", true, "false", false, "", "  padded  "])',
@@ -69,7 +71,7 @@ test.each([
 		expected: dedent`
 			missing: undefined
 			empty: null
-			token: Symbol(id)
+			token: Symbol(id)#1
 		`,
 	},
 	{
@@ -179,61 +181,6 @@ test.each([
 		`,
 	},
 	{
-		name: "Object map keys show contents and preserve identity across maps",
-		code:
-			'const a = { id: 1 }, b = { id: 1 };\ntext({ first: new Map([[a, "A"], [b, "B"]]), again: new Map([[a, "same key"]]) })',
-		expected: dedent`
-			first: Map(2)
-			  Object#1:
-			    key.id: 1
-			    value: "A"
-			  Object#2:
-			    key.id: 1
-			    value: "B"
-			again: Map(1)
-			  Object#1:
-			    key.id: 1
-			    value: "same key"
-		`,
-	},
-	{
-		name: "Array and class map keys show structure without changing primitive keys",
-		code: dedent`
-			class Resource { id = 7; scope = "editor"; }
-			text(new Map([["simple", 42], [new Resource(), { active: true }], [[1, 2], "coordinates"]]))
-		`,
-		expected: dedent`
-			Map(3)
-			simple: 42
-			Resource#1:
-			  key: Resource
-			    id: 7
-			    scope: "editor"
-			  value.active: true
-			Array#2:
-			  key: Array(2)
-			    0: 1
-			    1: 2
-			  value: "coordinates"
-		`,
-	},
-	{
-		name: "Same-description symbol keys keep their identity across maps and fields",
-		code: dedent`
-			const first = Symbol("tag");
-			const second = Symbol("tag");
-			text({ map: new Map([[first, 1], [second, 2]]), fields: { [second]: 3, [first]: 4 } });
-		`,
-		expected: dedent`
-			map: Map(2)
-			  [Symbol(tag)#1]: 1
-			  [Symbol(tag)#2]: 2
-			fields:
-			  [Symbol(tag)#2]: 3
-			  [Symbol(tag)#1]: 4
-		`,
-	},
-	{
 		name: "Set in insertion order",
 		code: 'text(new Set(["z", "a", "z", 3n]))',
 		expected: dedent`
@@ -241,57 +188,6 @@ test.each([
 			0: "z"
 			1: "a"
 			2: 3n
-		`,
-	},
-	{
-		name: "Cycle versus a shared sibling",
-		code: dedent`
-			const shared = { n: 1 };
-			const root = { left: shared, right: shared };
-			root.self = root;
-			text(root)
-		`,
-		expected: dedent`
-			left.n: 1
-			right.n: 1
-			self: [Circular $]
-		`,
-	},
-	{
-		name: "Circular targets keep the full path across headings and compressed fields",
-		code: dedent`
-			const root = { branch: { "a.b": [{}] } };
-			const node = root.branch["a.b"][0];
-			node.parent = root.branch;
-			node.self = node;
-			node.links = new Set([root, node]);
-			text(root)
-		`,
-		expected: dedent`
-			branch["a.b"]: Array(1)
-			  0:
-			    parent: [Circular $.branch]
-			    self: [Circular $.branch["a.b"].0]
-			    links: Set(2)
-			      0: [Circular $]
-			      1: [Circular $.branch["a.b"].0]
-		`,
-	},
-	{
-		name: "Self references inside map keys and values identify the correct target",
-		code: dedent`
-			const key = {};
-			key.self = key;
-			const value = [{}];
-			value[0].parent = value;
-			text(new Map([[key, value]]))
-		`,
-		expected: dedent`
-			Map(1)
-			Object#1:
-			  key.self: [Circular $.Object#1.key]
-			  value: Array(1)
-			    0.parent: [Circular $.Object#1.value]
 		`,
 	},
 	{
@@ -317,8 +213,22 @@ test.each([
 	},
 	{
 		name: "Buffer and a view into it",
-		code: "const buffer = new ArrayBuffer(8);\ntext({ buffer, slice: new DataView(buffer, 2, 4) })",
-		expected: "buffer: ArrayBuffer(8)\nslice: DataView { byteLength: 4, byteOffset: 2 }",
+		code: dedent`
+			const buffer = new Uint8Array([0, 127, 128, 255]).buffer;
+			const slice = new DataView(buffer, 1, 2);
+			Object.defineProperty(slice, "byteOffset", { get() { throw Error("not called"); } });
+			text({ buffer, slice })
+		`,
+		expected: dedent`
+			buffer: ArrayBuffer(4)
+			  0: 0
+			  1: 127
+			  2: 128
+			  3: 255
+			slice: DataView { byteLength: 2, byteOffset: 1 }
+			  0: 127
+			  1: 128
+		`,
 	},
 	{
 		name: "Dates, regexp and error values",
@@ -384,7 +294,7 @@ test.each([
 			1: Number(-0)
 			2: String("abc")
 			3: BigInt(2n)
-			4: Symbol(Symbol(id))
+			4: Symbol(Symbol(id)#1)
 		`,
 	},
 	{
@@ -428,6 +338,35 @@ test.each([
 		expected: "user: User\n  constructor: 42\nother: {}",
 	},
 	{
+		name: "Built-ins retain enumerable properties without repeating indexed contents",
+		code: dedent`
+			function process() {}
+			process.enabled = true;
+			process.self = process;
+			const date = Object.assign(new Date(0), { timezone: "UTC" });
+			const bytes = Object.assign(new Uint8Array([7]), { date });
+			const map = Object.assign(new Map([["fn", process]]), { version: 2 });
+			const set = Object.assign(new Set([date]), { map });
+			text({ process, date, bytes, map, set })
+		`,
+		expected: dedent`
+			process: [Function: process]
+			  enabled: true
+			  self: [Circular $.process]
+			date: 1970-01-01T00:00:00.000Z
+			  timezone: "UTC"
+			bytes: Uint8Array(1)
+			  0: 7
+			  date: [Ref $.date]
+			map: Map(1)
+			  fn: [Ref $.process]
+			  version: 2
+			set: Set(1)
+			  0: [Ref $.date]
+			  map: [Ref $.map]
+		`,
+	},
+	{
 		name: "Iterators are not consumed",
 		code: "text({ values: [1, 2].values(), rows: (function* () { yield 1; })() })",
 		expected: "values: [Array Iterator]\nrows: [Generator]",
@@ -459,14 +398,9 @@ test.each([
 		`,
 	},
 	{
-		name: "map containing itself as key and value",
-		code: "const m = new Map(); m.set(m, m); text(m)",
-		expected: "Map(1)\nMap#1:\n  key: [Circular $]\n  value: [Circular $]",
-	},
-	{
-		name: "detached buffer",
-		code: "const b = new ArrayBuffer(4); b.transfer(); text(b)",
-		expected: "ArrayBuffer { <detached> }",
+		name: "detached buffer and view",
+		code: "const b = new ArrayBuffer(4); const v = new DataView(b); b.transfer(); text({ b, v })",
+		expected: "b: ArrayBuffer { <detached> }\nv: DataView { <detached> }",
 	},
 	{
 		name: "other available QuickJS built-ins",
@@ -478,6 +412,8 @@ test.each([
 			1: FinalizationRegistry { <entries unknown> }
 			2: [Math]
 			3: SharedArrayBuffer(2)
+			  0: 0
+			  1: 0
 			4: [DisposableStack]
 		`,
 	},
@@ -489,7 +425,7 @@ test.each([
 	{
 		name: "a revoked map key does not hide the other entries",
 		code: 'const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); text(new Map([[proxy, 1], ["ok", 2]]))',
-		expected: "Map(2)\nObject#1:\n  key: [Uninspectable]\n  value: 1\nok: 2",
+		expected: "Map(2)\n#1:\n  key: [Uninspectable]\n  value: 1\nok: 2",
 	},
 	{
 		name: "getter used as a type tag is not invoked",
@@ -512,10 +448,10 @@ test.each([
 		expected: "Set(1)\n0: Map(1)\n  bytes: Uint8Array(1)\n    0: 7",
 	},
 	{
-		name: "object key type tags cannot split a label across lines",
+		name: "object key type tags cannot split the key header across lines",
 		code: String
 			.raw`const key = Object.defineProperty({}, Symbol.toStringTag, { value: "a\nb" }); text(new Map([[key, 1]]));`,
-		expected: "Map(1)\na\\nb#1:\n  key: [a\\nb]\n  value: 1",
+		expected: "Map(1)\n#1:\n  key: [a\\nb]\n  value: 1",
 	},
 ])("formats $name", async ({ code, expected }) => {
 	expect.hasAssertions();
