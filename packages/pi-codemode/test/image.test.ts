@@ -7,6 +7,7 @@ const imageCall = `image("data:image/png;base64,${png.data}");`;
 
 test("shows a structured read result as an image in only mode", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, executeTool } = Harness.create("only");
 	executeTool.mockResolvedValue({
@@ -24,6 +25,7 @@ test("shows a structured read result as an image in only mode", async () => {
 
 test("keeps image order and one text budget across images", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 	const code = `// @options: {"max_output_tokens": 2}\ntext("ab"); ${imageCall} text("cdef"); ${imageCall} text("g");`;
@@ -42,6 +44,7 @@ test("keeps image order and one text budget across images", async () => {
 
 test("keeps an emitted image before a later script error", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 
@@ -54,6 +57,7 @@ test("keeps an emitted image before a later script error", async () => {
 
 test("returns text instead of persisting an undecodable image", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 	const signatureOnly = "data:image/png;base64,iVBORw0KGgo=";

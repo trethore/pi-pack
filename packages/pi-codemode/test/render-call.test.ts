@@ -12,6 +12,7 @@ afterEach(() => {
 
 test.each([false, true])("renders the full script below the title (expanded: %s)", (expanded) => {
 	expect.hasAssertions();
+
 	// Arrange
 	initTheme("dark");
 	const { definition } = Harness.create();
@@ -32,6 +33,7 @@ test.each([false, true])("renders the full script below the title (expanded: %s)
 
 test("renders only the title when no code has arrived", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	initTheme("dark");
 	const { definition } = Harness.create();
@@ -47,6 +49,7 @@ test("renders only the title when no code has arrived", () => {
 
 test("renders JavaScript with Pi's syntax colors", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	initTheme("dark");
 	const { definition } = Harness.create();
@@ -99,6 +102,7 @@ function timedCall(code = RETURN_STATEMENT) {
 
 test("starts timing only when execution begins and refreshes without tool output", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.useFakeTimers();
 	const { call, display } = timedCall();
@@ -116,6 +120,7 @@ test("starts timing only when execution begins and refreshes without tool output
 
 test("renders the timer beside the title above a multiline script", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.useFakeTimers();
 	const { call, display } = timedCall(`// example\n\n${RETURN_STATEMENT}  \n\n`);
@@ -130,6 +135,7 @@ test("renders the timer beside the title above a multiline script", () => {
 
 test.each([false, true])("freezes at the recorded duration on a final result (error: %s)", (isError) => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.useFakeTimers();
 	const { call, display, redraw } = timedCall();
@@ -149,6 +155,7 @@ test.each([ZERO_MS, LAST_SUBSECOND_MS])(
 	"shows a final duration of %i ms as 0s",
 	(durationMs) => {
 		expect.hasAssertions();
+
 		// Arrange
 		vi.useFakeTimers();
 		const { call, display } = timedCall();

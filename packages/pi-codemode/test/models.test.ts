@@ -19,6 +19,7 @@ const CLASSIFICATION =
 
 test("catalogs expose model references without registry headers", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, modelRegistry } = Harness.create();
 	modelRegistry.getModelsOfType.mockReturnValue([model]);
@@ -60,6 +61,7 @@ function holdModelCallsUntilLookup(modelRegistry: ReturnType<typeof Harness.crea
 
 test("resolves classifier references on the host and accounts for concurrent calls before a script error", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, modelRegistry } = Harness.create();
 	modelRegistry.getModelOfType.mockReturnValue(model);
@@ -89,6 +91,7 @@ test("resolves classifier references on the host and accounts for concurrent cal
 
 test("routes generated blocks through image output", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, modelRegistry } = Harness.create();
 	modelRegistry.getModelOfType.mockReturnValue(model);
@@ -117,6 +120,7 @@ test.each([
 	["models.classify(ref, {state: {}, questions: {}})", "Invalid classifier context"],
 ])("rejects invalid calls before dispatch: %s", async (call, error) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, modelRegistry } = Harness.create();
 	modelRegistry.getModelOfType.mockImplementation((_type, _provider, id) => id === model.id && model);

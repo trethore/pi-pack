@@ -28,6 +28,7 @@ afterEach(async () => {
 
 test("bundles emitted declarations without source files and preserves external imports", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const output = join(fixture.directory, "dist/index.d.ts");
 

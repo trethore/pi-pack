@@ -48,6 +48,7 @@ test.each([
 	[TestCommand.Disable, "enabled", false],
 ])("persists %s while creating a missing global directory and config", async (command, name, expected) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config());
 
@@ -63,6 +64,7 @@ test.each([
 
 test("preserves comments, permissions, unknown fields, and unrelated file values", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const original =
 		'{\n\t// keep this comment\n\t"verbosity": { "value": "low", "command": true },\n\t"serviceTier": { "value": "default" },\n\t"custom": { "keep": true },\n}\n';
@@ -81,6 +83,7 @@ test("preserves comments, permissions, unknown fields, and unrelated file values
 
 test("persists an explicit null without removing command permission", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await fixture.write('{"verbosity":{"value":"low","command":true}}');
 	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read({}));
@@ -95,6 +98,7 @@ test("persists an explicit null without removing command permission", async () =
 
 test("commands update requests immediately and survive extension reload", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await fixture.write('{"verbosity": {"command": true}}');
 	const harness = await Harness.create();
@@ -111,6 +115,7 @@ test("commands update requests immediately and survive extension reload", async 
 
 test("persists commands even when global config reading is disabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await fixture.write('{"verbosity": {"value": "low", "command": true}}');
 	const controller = new OpenAISettingsController(
@@ -130,6 +135,7 @@ test("persists commands even when global config reading is disabled", async () =
 
 test("environment overrides persisted values only on reload", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const env = { PI_OPENAI_SETTINGS: "enabled=false" };
 	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read(env));
@@ -146,6 +152,7 @@ test("environment overrides persisted values only on reload", async () => {
 
 test("edits the latest file without overwriting unrelated external changes", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await fixture.write('{"verbosity": {"command": true}}');
 	const controller = new OpenAISettingsController(await OpenAISettingsConfig.read({}));
@@ -162,6 +169,7 @@ test.each(['{"enabled":', "null", "[]", '"text"', "// empty"])(
 	"refuses to overwrite invalid config %s",
 	async (source) => {
 		expect.hasAssertions();
+
 		// Arrange
 		await fixture.write(source);
 		const controller = new OpenAISettingsController(await Fixtures.config());
@@ -180,6 +188,7 @@ test.each(['{"enabled":', "null", "[]", '"text"', "// empty"])(
 
 test("reports read failures without changing runtime settings", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await mkdir(fixture.path, { recursive: true });
 	const controller = new OpenAISettingsController(await Fixtures.config());
@@ -198,6 +207,7 @@ test.each([TestCommand.HighVerbosity, TestCommand.Disable])(
 	"failed save of %s leaves disk and runtime unchanged and removes the temporary file",
 	async (command) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const source = '{"verbosity": {"value": "low", "command": true}}';
 		await fixture.write(source);
@@ -219,6 +229,7 @@ test.each([TestCommand.HighVerbosity, TestCommand.Disable])(
 
 test("overlapping commands preserve both disk and runtime updates", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config());
 

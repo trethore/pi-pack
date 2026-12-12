@@ -380,6 +380,7 @@ test.each([
 	},
 ])("formats $name", async ({ code, expected }) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 

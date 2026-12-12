@@ -22,6 +22,7 @@ test("uses defaults without a config file", async () => {
 
 test("reads custom formatting and enabled setting from JSONC", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, '{ /* config */ "enabled": false, "format": "Cost <cost>", }');
 
@@ -36,6 +37,7 @@ test.each(['{"enabled": "true"}', '{"format": 42}', "null", '{"enabled":'])(
 	"rejects invalid config %s",
 	async (source) => {
 		expect.hasAssertions();
+
 		// Arrange
 		await writeFile(fixture.path, source);
 
@@ -51,6 +53,7 @@ test.each(["{}", await readFile(new URL("../pi-run-metrics.example.jsonc", impor
 	"accepts empty config and the shipped example: %s",
 	async (source) => {
 		expect.hasAssertions();
+
 		// Arrange
 		await writeFile(fixture.path, source);
 

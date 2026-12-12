@@ -6,6 +6,7 @@ const LAST_INDEX = -1;
 
 test("contains the complete built-in list without duplicates or blank entries", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const expectedCount = 295;
 

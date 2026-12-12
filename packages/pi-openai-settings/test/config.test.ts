@@ -32,6 +32,7 @@ test("defaults to enabled with unchanged values and disabled feature commands", 
 
 test("reads the shipped JSONC example from the global agent directory", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(
 		fixture.path,
@@ -52,6 +53,7 @@ test("reads the shipped JSONC example from the global agent directory", async ()
 
 test("fills partial features and preserves the disabled master switch", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(
 		fixture.path,
@@ -69,6 +71,7 @@ test("fills partial features and preserves the disabled master switch", async ()
 
 test("environment overrides file values without changing command permissions", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, JSON.stringify({ enabled: false, verbosity: { value: "high", command: true } }));
 
@@ -89,6 +92,7 @@ test("environment overrides file values without changing command permissions", a
 
 test("explicit null environment values override configured settings", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(
 		fixture.path,
@@ -108,6 +112,7 @@ test("explicit null environment values override configured settings", async () =
 
 test("readConfig=false skips even malformed global config while applying environment", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, "invalid json");
 
@@ -121,6 +126,7 @@ test("readConfig=false skips even malformed global config while applying environ
 
 test("reads process environment by default", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.stubEnv("PI_OPENAI_SETTINGS", "readConfig=false,enabled=false");
 
@@ -146,6 +152,7 @@ test.each([
 	"enabled=true=false",
 ])("rejects invalid environment settings %s", async (settings) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const env = { PI_OPENAI_SETTINGS: settings };
 
@@ -168,6 +175,7 @@ test.each([
 	null,
 ])("rejects invalid config %j", async (value) => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, JSON.stringify(value));
 
@@ -180,6 +188,7 @@ test.each([
 
 test("reports malformed JSONC", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, '{"enabled":');
 

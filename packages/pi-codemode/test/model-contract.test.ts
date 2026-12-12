@@ -109,6 +109,7 @@ test.each(implementations)(
 	"$implementation codemode resolves and dispatches model calls through Pi's registry",
 	async ({ factory }) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const { registry, requests } = await offlineRegistry();
 		const harness = Harness.create();

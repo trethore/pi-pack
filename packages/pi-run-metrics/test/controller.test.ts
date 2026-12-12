@@ -17,6 +17,7 @@ afterEach(() => {
 
 test("reports zero metrics before a run and ignores out-of-run responses", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new RunMetricsController();
 
@@ -30,6 +31,7 @@ test("reports zero metrics before a run and ignores out-of-run responses", () =>
 
 test("sums response usage and duration but includes tool time only in elapsed time", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	let now = 0;
 	const controller = new RunMetricsController(undefined, () => now);
@@ -47,6 +49,7 @@ test("sums response usage and duration but includes tool time only in elapsed ti
 
 test("updates elapsed time live without resetting on repeated starts", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	let now = 0;
 	const controller = new RunMetricsController(undefined, () => now);
@@ -63,6 +66,7 @@ test("updates elapsed time live without resetting on repeated starts", () => {
 
 test("freezes at settlement and ignores later responses and settlements", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const clock = vi.fn<() => number>().mockReturnValue(INITIAL_TIME);
 	const controller = new RunMetricsController(undefined, clock);
@@ -80,6 +84,7 @@ test("freezes at settlement and ignores later responses and settlements", () => 
 
 test("clears totals when the next run starts", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new RunMetricsController();
 	controller.start();
@@ -95,6 +100,7 @@ test("clears totals when the next run starts", () => {
 
 test("uses request timestamps when response duration is unavailable", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.spyOn(Date, "now").mockReturnValue(FALLBACK_END);
 	const message = Fixtures.message({ timestamp: 8000 });
@@ -113,6 +119,7 @@ test.each([{ durationMs: 0 }, { durationMs: -10 }])(
 	"handles response duration $durationMs without invalid speed",
 	({ durationMs }) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const controller = new RunMetricsController();
 		controller.start();
@@ -128,6 +135,7 @@ test.each([{ durationMs: 0 }, { durationMs: -10 }])(
 
 test("supports adding and removing metrics without changing the controller", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const registry = MetricRegistry.create();
 	registry.set("custom", (run) => `${run.inputTokens + run.outputTokens} tokens`);

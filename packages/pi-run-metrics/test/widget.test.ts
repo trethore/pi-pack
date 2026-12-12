@@ -9,6 +9,7 @@ const MULTILINE_WIDTH = 5;
 
 test("right-aligns text using terminal columns and reads fresh values", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	let text = "↑ 12";
 	const widget = new RunMetricsWidget(() => text);
@@ -28,6 +29,7 @@ test.each([{ width: 0 }, { width: 1 }, { width: 2 }, { width: 3 }, { width: 10 }
 	"fits a narrow terminal of width $width",
 	({ width }) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const widget = new RunMetricsWidget(() => "12s | 34.2 tok/s | ↑ 1200 ↓ 410 | $0.0042");
 
@@ -42,6 +44,7 @@ test.each([{ width: 0 }, { width: 1 }, { width: 2 }, { width: 3 }, { width: 10 }
 
 test("keeps custom multiline formats on a single widget line", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const widget = new RunMetricsWidget(() => "a\nb\rc");
 

@@ -36,6 +36,7 @@ afterEach(async () => {
 
 test("reads JSONC with comments and trailing commas from the global agent directory", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(join(fixture.globalDirectory, FILENAME), '{ /* comment */ "enabled": true, // comment\n }');
 
@@ -49,6 +50,7 @@ test("reads JSONC with comments and trailing commas from the global agent direct
 
 test("reads only the trusted project's .pi directory without merging global settings", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(join(fixture.globalDirectory, FILENAME), '{"enabled": false, "globalOnly": true}');
 	await writeFile(join(fixture.projectDirectory, FILENAME), '{"enabled": true}');
@@ -64,6 +66,7 @@ test("reads only the trusted project's .pi directory without merging global sett
 
 test("does not fall back to global config when the project config is missing", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(join(fixture.globalDirectory, FILENAME), '{"enabled": true}');
 
@@ -77,6 +80,7 @@ test("does not fall back to global config when the project config is missing", a
 
 test("does not access files or validate schemas for untrusted projects", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const location = { scope: ConfigScope.Project, projectDir: fixture.root, trusted: false };
 	const validate = vi.fn<() => undefined>();
@@ -94,6 +98,7 @@ test("does not access files or validate schemas for untrusted projects", async (
 
 test.each([ConfigScope.Global, ConfigScope.Project])("returns undefined for a missing %s file", async (scope) => {
 	expect.hasAssertions();
+
 	// Arrange
 	let location: ConfigLocation = globalLocation;
 	if (scope === ConfigScope.Project) {
@@ -110,6 +115,7 @@ test.each([ConfigScope.Global, ConfigScope.Project])("returns undefined for a mi
 
 test("returns undefined when the project's .pi directory is missing", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await rm(fixture.projectDirectory, { recursive: true });
 
@@ -133,6 +139,7 @@ test.each([
 	"rejects invalid filename %j before accessing files, even for untrusted projects",
 	async (invalidFilename) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const location = { scope: ConfigScope.Project, projectDir: fixture.root, trusted: false };
 
@@ -152,6 +159,7 @@ test.each(["", "// comment only", '{"enabled":}', '{"enabled": true} garbage', '
 	"rejects malformed JSONC %j with its path and parse error offset",
 	async (source) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const path = join(fixture.globalDirectory, FILENAME);
 		await writeFile(path, source);
@@ -169,6 +177,7 @@ test.each(["", "// comment only", '{"enabled":}', '{"enabled": true} garbage', '
 
 test("includes the file path, field details, and original Zod error on validation failure", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const path = join(fixture.globalDirectory, FILENAME);
 	await writeFile(path, '{"enabled": "yes"}');
@@ -186,6 +195,7 @@ test("includes the file path, field details, and original Zod error on validatio
 
 test("returns schema output including defaults and transforms with the inferred output type", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(join(fixture.globalDirectory, FILENAME), '{"name": "  example  "}');
 	const outputSchema = z.object({
@@ -198,11 +208,13 @@ test("returns schema output including defaults and transforms with the inferred 
 
 	// Assert
 	expect(config).toStrictEqual({ name: "example", enabled: true });
+
 	expectTypeOf(config).toEqualTypeOf<{ name: string; enabled: boolean } | undefined>();
 });
 
 test.each(["null", "false", "0", '""', "[]"])("lets the caller's schema accept JSON value %s", async (source) => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(join(fixture.globalDirectory, FILENAME), source);
 
@@ -217,6 +229,7 @@ test.each([Object.assign(new Error("Permission denied"), { code: "EACCES" }), ne
 	"wraps non-ENOENT read failures with the path and original cause: %j",
 	async (cause) => {
 		expect.hasAssertions();
+
 		// Arrange
 		vi.mocked(readFile).mockImplementationOnce(() => {
 			throw cause;

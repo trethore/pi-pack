@@ -8,6 +8,7 @@ const RUN_READ = 'return await tools.read({ path: "example" });';
 
 test("only mode moves direct declarations into codemode", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const only = Harness.create("only");
 
@@ -23,6 +24,7 @@ test("only mode moves direct declarations into codemode", () => {
 
 test("on mode leaves direct tool declarations alone", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const on = Harness.create();
 
@@ -36,6 +38,7 @@ test("on mode leaves direct tool declarations alone", () => {
 
 test.each(["on", "only"] as const)("shows the first-line options example in %s mode", (mode) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { definition, loadout } = Harness.create(mode);
 
@@ -50,6 +53,7 @@ test.each(["log", "info", "warn", "error", "debug"])(
 	"console.%s formats values like text and return",
 	async (level) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const { run } = Harness.create();
 		const code = Fixtures.consoleFormatting(level);
@@ -68,6 +72,7 @@ test.each(["log", "info", "warn", "error", "debug"])(
 
 test("console preserves stack frames on error arguments", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 	const code = 'function reportFailure() { console.error("failed:", new Error("oops")); } reportFailure();';
@@ -77,11 +82,13 @@ test("console preserves stack frames on error arguments", async () => {
 
 	// Assert
 	const [item] = result.content;
+
 	expect(item?.type === TEXT_TYPE && item.text).toMatch(/"failed:" Error: oops\n.*reportFailure/u);
 });
 
 test("wrapping preserves indentation inside the model's multiline string literal", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 	const code = "return `start\n  middle\n    end`; // trailing comment";
@@ -95,6 +102,7 @@ test("wrapping preserves indentation inside the model's multiline string literal
 
 test("failed scripts emit partial output but do not commit writes", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run } = Harness.create();
 	await run('store("version", "updated");');
@@ -110,6 +118,7 @@ test("failed scripts emit partial output but do not commit writes", async () => 
 
 test("deletion and branch navigation replay Pi's existing store entries", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, sessionManager } = Harness.create();
 	const root = sessionManager.appendCustomEntry("codemode-store", { set: { version: "original" }, delete: [] });
@@ -127,6 +136,7 @@ test("deletion and branch navigation replay Pi's existing store entries", async 
 
 test("uses the session's checked nested call and propagates a blocked result", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, executeTool } = Harness.create();
 	executeTool.mockResolvedValue({
@@ -149,6 +159,7 @@ test("uses the session's checked nested call and propagates a blocked result", a
 
 test("keeps structured results on nonzero exits and limits printed output", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, executeTool } = Harness.create();
 	executeTool.mockResolvedValue({
@@ -166,6 +177,7 @@ test("keeps structured results on nonzero exits and limits printed output", asyn
 
 test("successful text tools print actual tabs and newlines inside an object", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, executeTool } = Harness.create();
 	executeTool.mockResolvedValue({
@@ -183,6 +195,7 @@ test("successful text tools print actual tabs and newlines inside an object", as
 
 test("an aborted call cannot save a value", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { run, sessionManager } = Harness.create();
 	const signal = AbortSignal.abort(new Error("cancelled"));
@@ -197,6 +210,7 @@ test("an aborted call cannot save a value", async () => {
 
 test("ignores unrelated and malformed session entries", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const { sessionManager, run } = Harness.create();
 	sessionManager.appendCustomEntry("other-extension", { set: { key: "unrelated" }, delete: [] });

@@ -36,6 +36,7 @@ test.each([FIRST_RANDOM, MIDDLE_RANDOM, LAST_RANDOM])(
 	"selects a built-in message with random value %s",
 	async (random) => {
 		expect.hasAssertions();
+
 		// Arrange
 		vi.spyOn(Math, "random").mockReturnValue(random);
 		await Harness.load();
@@ -50,6 +51,7 @@ test.each([FIRST_RANDOM, MIDDLE_RANDOM, LAST_RANDOM])(
 
 test("selects a fresh custom message on every turn without rereading config", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: true, messages: ["First...", "Last..."] });
 	vi.spyOn(Math, "random").mockReturnValueOnce(FIRST_RANDOM).mockReturnValueOnce(LAST_RANDOM);
@@ -66,6 +68,7 @@ test("selects a fresh custom message on every turn without rereading config", as
 
 test("supports a single custom message on every turn", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: true, messages: ["Only..."] });
 	await Harness.load();
@@ -80,6 +83,7 @@ test("supports a single custom message on every turn", async () => {
 
 test("does not register a handler when disabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: false, messages });
 
@@ -93,6 +97,7 @@ test("does not register a handler when disabled", async () => {
 
 test("does not change the working message without UI support", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const random = vi.spyOn(Math, "random");
 	await Harness.load();
@@ -107,6 +112,7 @@ test("does not change the working message without UI support", async () => {
 
 test("propagates config errors without registering a handler", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const error = new Error("Invalid whimsical config");
 	vi.mocked(WhimsicalConfig.read).mockImplementationOnce(() => {

@@ -16,6 +16,7 @@ test.each([
 	["custom", Fixtures.model.api, false],
 ])("checks the exact provider/API pair %s/%s", (provider, api, expected) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const model = { provider, api };
 
@@ -28,6 +29,7 @@ test.each([
 
 test("does not support a missing model", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const model = undefined;
 
@@ -41,6 +43,7 @@ test("does not support a missing model", () => {
 
 test.each([undefined, null, [], "payload", true])("ignores non-object payload %j", async (payload) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = await Fixtures.config("verbosity=high");
 
@@ -53,6 +56,7 @@ test.each([undefined, null, [], "payload", true])("ignores non-object payload %j
 
 test("null settings leave all payload fields unchanged", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = await Fixtures.config();
 	const payload = {
@@ -73,6 +77,7 @@ test("null settings leave all payload fields unchanged", async () => {
 
 test("sets all settings without losing siblings or mutating the original payload", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = await Fixtures.config("verbosity=low,reasoningSummary=concise,serviceTier=priority");
 	const payload = Object.freeze({
@@ -99,6 +104,7 @@ test("sets all settings without losing siblings or mutating the original payload
 
 test.each([{}, { text: null, reasoning: [] }])("creates missing nested objects for %j", async (payload) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = await Fixtures.config("verbosity=medium,reasoningSummary=detailed,serviceTier=ultrafast");
 
@@ -119,6 +125,7 @@ test.each([
 	[{ reasoning: { effort: "high", summary: "auto", other: true } }, { reasoning: { effort: "high", other: true } }],
 ])("none removes only reasoning.summary in %j", async (payload, expected) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = await Fixtures.config("reasoningSummary=none");
 	const original = structuredClone(payload);

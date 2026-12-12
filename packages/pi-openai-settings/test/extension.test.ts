@@ -26,6 +26,7 @@ afterEach(() => {
 
 test("registers the request hook and command even when initially disabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = { ...OpenAISettingsConfig.defaults(), enabled: false };
 	vi.mocked(OpenAISettingsConfig.read).mockResolvedValue(config);
@@ -51,6 +52,7 @@ test.each([
 	{ provider: "github-copilot", api: "openai-responses" },
 ])("applies command changes to subsequent requests for $provider", async (model) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = OpenAISettingsConfig.defaults();
 	config.verbosity.command = true;
@@ -69,6 +71,7 @@ test.each([
 
 test("uses the current model on every request", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 
@@ -83,6 +86,7 @@ test("uses the current model on every request", async () => {
 
 test("reports command errors without throwing or modifying settings", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 
@@ -99,6 +103,7 @@ test("reports command errors without throwing or modifying settings", async () =
 
 test("shows settings with no arguments", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 
@@ -111,6 +116,7 @@ test("shows settings with no arguments", async () => {
 
 test("registers argument completions for setting names and values", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(OpenAISettingsConfig.read).mockResolvedValue(await Fixtures.config());
 	const harness = await Harness.create();

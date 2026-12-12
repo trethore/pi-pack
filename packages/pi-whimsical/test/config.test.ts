@@ -23,6 +23,7 @@ test("enables built-in messages when the config file is missing", async () => {
 
 test.each([{}, { messages: [] }])("uses built-in messages for config %j", async (value) => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, JSON.stringify(value));
 
@@ -35,6 +36,7 @@ test.each([{}, { messages: [] }])("uses built-in messages for config %j", async 
 
 test("preserves an explicit disabled setting", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, '{"enabled": false}');
 
@@ -47,6 +49,7 @@ test("preserves an explicit disabled setting", async () => {
 
 test("reads and trims custom messages without appending the built-in list", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, '{ /* custom */ "messages": ["  Brewing...  ", "Pondering...",], }');
 
@@ -69,6 +72,7 @@ test.each([
 	"[]",
 ])("rejects invalid config %s", async (source) => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, source);
 
@@ -81,6 +85,7 @@ test.each([
 
 test("reports malformed JSONC rather than silently using defaults", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	await writeFile(fixture.path, '{"enabled":');
 
@@ -93,6 +98,7 @@ test("reports malformed JSONC rather than silently using defaults", async () => 
 
 test("loads the shipped example as a valid config", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const source = await readFile(new URL("../pi-whimsical.example.jsonc", import.meta.url), "utf8");
 	await writeFile(fixture.path, source);

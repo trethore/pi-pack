@@ -21,6 +21,7 @@ test.each([
 	[SettingName.ServiceTier, "priority", { service_tier: "priority" }],
 ])("command %s %s overrides startup settings", async (name, value, expected) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config());
 
@@ -35,6 +36,7 @@ test.each([
 
 test("setting verbosity to null preserves the request's verbosity", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config("verbosity=low"));
 
@@ -50,6 +52,7 @@ test.each(["verbosity low", "reasoningSummary auto", TestCommand.PriorityTier])(
 	"rejects disabled feature command %s",
 	async (command) => {
 		expect.hasAssertions();
+
 		// Arrange
 		const controller = new OpenAISettingsController(OpenAISettingsConfig.defaults());
 
@@ -67,6 +70,7 @@ test.each(["verbosity low", "reasoningSummary auto", TestCommand.PriorityTier])(
 
 test("the master switch remains available and preserves values across disable/enable transitions", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(
 		await Fixtures.config("enabled=false,verbosity=low"),
@@ -87,6 +91,7 @@ test("the master switch remains available and preserves values across disable/en
 
 test("master switch works when every feature command is disabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(OpenAISettingsConfig.defaults());
 
@@ -110,6 +115,7 @@ test.each([
 	"enabled null",
 ])("rejects invalid command %s without changing settings", async (command) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config());
 	const before = await controller.command("");
@@ -127,6 +133,7 @@ test.each([
 
 test("ignores unsupported providers even with settings enabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config("verbosity=low"));
 
@@ -160,6 +167,7 @@ test.each([
 	["verbosity low ", []],
 ])("completes argument prefix %j", async (prefix, expected) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const controller = new OpenAISettingsController(await Fixtures.config());
 	const before = await controller.command("");
@@ -175,6 +183,7 @@ test.each([
 
 test("completion respects feature permissions but remains available while disabled", () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const config = OpenAISettingsConfig.defaults();
 	config.enabled = false;

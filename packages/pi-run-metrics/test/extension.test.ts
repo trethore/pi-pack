@@ -29,6 +29,7 @@ afterEach(() => {
 
 test("shows a widget above the prompt on session start", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 
@@ -46,6 +47,7 @@ test("shows a widget above the prompt on session start", async () => {
 
 test("colors widget text with the theme accent", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	harness.fg.mockImplementation((_color, text) => `\u001b[36m${text}\u001b[39m`);
@@ -61,6 +63,7 @@ test("colors widget text with the theme accent", async () => {
 
 test("refreshes elapsed time even before a response ends", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -76,6 +79,7 @@ test("refreshes elapsed time even before a response ends", async () => {
 
 test("agent_end does not freeze metrics or stop refreshes", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -92,6 +96,7 @@ test("agent_end does not freeze metrics or stop refreshes", async () => {
 
 test.each([false, true])("settlement freezes metrics and stops refreshes (aborted=%s)", async (aborted) => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -110,6 +115,7 @@ test.each([false, true])("settlement freezes metrics and stops refreshes (aborte
 
 test("keeps repeated agent starts in the same run without duplicating timers", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -127,6 +133,7 @@ test("keeps repeated agent starts in the same run without duplicating timers", a
 
 test("ignores non-assistant messages and honors the custom format", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, format: "<cost> / <output_tokens>" });
 	const harness = await Harness.create();
@@ -143,6 +150,7 @@ test("ignores non-assistant messages and honors the custom format", async () => 
 
 test("resets metrics and timers on session changes", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -158,6 +166,7 @@ test("resets metrics and timers on session changes", async () => {
 
 test("removes the widget and clears timers on shutdown", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
@@ -173,6 +182,7 @@ test("removes the widget and clears timers on shutdown", async () => {
 
 test("does not register handlers when disabled", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: false, format: "<cost>" });
 
@@ -186,6 +196,7 @@ test("does not register handlers when disabled", async () => {
 
 test("does not create widgets or timers in headless sessions", async () => {
 	expect.hasAssertions();
+
 	// Arrange
 	const harness = await Harness.create(false);
 
