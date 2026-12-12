@@ -28,6 +28,8 @@ function registrationHost(mode: Mode, sessionManager: SessionManager) {
 	const registerTool = vi.fn<ExtensionAPI["registerTool"]>();
 	const api = {
 		registerTool,
+		on: vi.fn<ExtensionAPI["on"]>(),
+		getPendingNamespaces: () => [],
 		getAllTools: () => [],
 		getSettings: () => ({ codemode: { mode } }),
 		appendEntry: sessionManager.appendCustomEntry.bind(sessionManager),
