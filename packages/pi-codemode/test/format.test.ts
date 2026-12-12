@@ -25,12 +25,13 @@ test.each([
 	{
 		name: "Standalone multiline string with a trailing newline",
 		code: String.raw`text("first\nsecond\n")`,
-		expected: '"""\nfirst\nsecond\n\n"""',
+		expected: "first\nsecond\n",
 	},
 	{
-		name: "Fence collision",
-		code: String.raw`text('start\n"""\n""""\nend')`,
+		name: "Nested fence collision",
+		code: String.raw`text({ value: 'start\n"""\n""""\nend' })`,
 		expected: dedent`
+			value:
 			"""""
 			start
 			"""

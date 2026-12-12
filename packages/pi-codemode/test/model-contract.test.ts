@@ -115,7 +115,7 @@ test.each(implementations)(
 		const harness = Harness.create();
 
 		// Act
-		const result = await harness.runExtension(factory, registry, SCRIPT);
+		const result = await harness.runExtension(factory, SCRIPT, registry);
 
 		// Assert
 		expect(requests).toStrictEqual([

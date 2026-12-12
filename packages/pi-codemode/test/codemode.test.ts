@@ -97,7 +97,7 @@ test("wrapping preserves indentation inside the model's multiline string literal
 	const result = await run(code);
 
 	// Assert
-	expect(result.content).toStrictEqual([{ type: TEXT_TYPE, text: '"""\nstart\n  middle\n    end\n"""' }]);
+	expect(result.content).toStrictEqual([{ type: TEXT_TYPE, text: "start\n  middle\n    end" }]);
 });
 
 test("failed scripts emit partial output but do not commit writes", async () => {

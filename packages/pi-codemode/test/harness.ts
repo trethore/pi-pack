@@ -30,7 +30,14 @@ function registrationHost(mode: Mode, sessionManager: SessionManager) {
 		registerTool,
 		on: vi.fn<ExtensionAPI["on"]>(),
 		getPendingNamespaces: () => [],
-		getAllTools: () => [],
+		getAllTools: () => [
+			{
+				name: HIDDEN_SEARCH,
+				namespace: { name: "mcp__docs", aliases: ["docs"], instructions: "Search the manual." },
+				promptGuidelines: ["Use a short query."],
+			},
+			{ name: "inactive", namespace: { name: "unavailable" } },
+		],
 		getSettings: () => ({ codemode: { mode } }),
 		appendEntry: sessionManager.appendCustomEntry.bind(sessionManager),
 	};
@@ -87,7 +94,7 @@ export const Harness = {
 			loadout: createLoadout(tools),
 			sessionManager,
 			executeTool,
-			async runExtension(factory: ExtensionFactory, registry: ExtensionToolContext["modelRegistry"], code: string) {
+			async runExtension(factory: ExtensionFactory, code: string, registry = ctx.modelRegistry) {
 				const extension = registrationHost(mode, sessionManager);
 				await factory(extension.api);
 				return extension.definition().execute(CALL_ID, { code }, undefined, undefined, {

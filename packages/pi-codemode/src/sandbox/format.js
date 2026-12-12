@@ -19,6 +19,10 @@ const MIN_GROUP_FIELDS = 2;
 
 /** @param {unknown} value */
 function format(value) {
+	const multiline = typeof value === "string" && LINE_BREAK.test(value);
+	if (multiline) {
+		return value;
+	}
 	const formatter = new Formatter();
 	formatter.visit(value, { path: "", indent: "" });
 	return formatter.lines.join("\n");
