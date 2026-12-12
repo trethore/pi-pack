@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" />
 // Evaluated inside QuickJS, alongside the text and console wrappers.
 /** @typedef {{ label: string, value: unknown } | { label: string, literal: string }} Entry */
 // Collections always supply a heading (type and size). Plain objects let the layout choose one.
@@ -15,7 +16,7 @@ const FIRST_ID = 1;
 const EMPTY_FIELD_COUNT = 0;
 const MIN_GROUP_FIELDS = 2;
 
-/** @typedef {{path: string, indent: string}} Position */
+/** @typedef {{path: string, absolutePath: string, indent: string}} Position */
 
 /** @param {unknown} value */
 function format(value) {
@@ -24,16 +25,20 @@ function format(value) {
 		return value;
 	}
 	const formatter = new Formatter();
-	formatter.visit(value, { path: "", indent: "" });
+	formatter.visit(value, { path: "", absolutePath: "$", indent: "" });
 	return formatter.lines.join("\n");
 }
 
-// QuickJS handles Error arguments itself so console output retains their stack frames.
+// Only top-level console errors include frames. Omit the sandbox prelude, as QuickJS does.
 // oxlint-disable-next-line no-unused-vars
 function formatConsoleArgument(/** @type {unknown} */ value) {
 	try {
 		if (value instanceof Error) {
-			return value;
+			const { stack } = value;
+			if (typeof stack === "string") {
+				const frames = stack.split("\n").filter((line) => line.trim() !== "" && !line.includes("codemode-prelude.js"));
+				return [format(value), ...frames].join("\n");
+			}
 		}
 	} catch {
 		return UNINSPECTABLE;
@@ -42,8 +47,8 @@ function formatConsoleArgument(/** @type {unknown} */ value) {
 }
 
 class Formatter {
-	/** @type {Set<object>} */
-	ancestors = new Set();
+	/** @type {Map<object, string>} */
+	ancestors = new Map();
 	/** @type {KeyLabels} */
 	keyLabels = new Map();
 	/** @type {string[]} */
@@ -56,17 +61,20 @@ class Formatter {
 			this.lines.push(stringLiteral(value, path, indent));
 		} else if (!isReference(value)) {
 			this.lines.push(prefix(path, indent) + scalar(value));
-		} else if (this.ancestors.has(value)) {
-			this.lines.push(`${prefix(path, indent)}[Circular]`);
 		} else {
-			this.inspect(value, position);
+			const target = this.ancestors.get(value);
+			if (target === undefined) {
+				this.inspect(value, position);
+			} else {
+				this.lines.push(`${prefix(path, indent)}[Circular ${target}]`);
+			}
 		}
 	}
 
 	/** @param {object} value @param {Position} position */
 	inspect(value, position) {
 		const start = this.lines.length;
-		this.ancestors.add(value);
+		this.ancestors.set(value, position.absolutePath);
 		try {
 			this.writeShape(describeReference(value, this.keyLabels), position);
 		} catch {
@@ -97,7 +105,8 @@ class Formatter {
 		if (position.path !== "") {
 			indent += INDENT;
 		}
-		this.writeEntries(entries, { path: "", indent });
+		// A heading resets the printed path, not the target of a circular reference.
+		this.writeEntries(entries, { path: "", absolutePath: position.absolutePath, indent });
 	}
 
 	/** @param {Iterable<Entry>} entries @param {Position} position */
@@ -122,7 +131,8 @@ class Formatter {
 			if ("literal" in entry) {
 				this.lines.push(`${indent}${child}: ${entry.literal}`);
 			} else {
-				this.visit(entry.value, { path: child, indent });
+				const absolutePath = childPath(position.absolutePath, entry.label);
+				this.visit(entry.value, { path: child, absolutePath, indent });
 			}
 		}
 	}
@@ -147,18 +157,30 @@ function prefix(path, indent) {
 
 /** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
 function describeReference(value, labels) {
-	const group = describeCollection(value, labels);
-	if (group !== undefined) {
-		return group;
+	if (value instanceof Error) {
+		return { header: errorHeading(value), entries: errorFields(value, labels) };
 	}
-	const type = typeName(value);
 	if (typeof value === "function") {
-		return functionLabel(value, type);
+		return functionLabel(value, typeName(value));
 	}
-	if (type === OBJECT_TYPE) {
+	return describeCollection(value, labels) ?? describeObject(value, labels);
+}
+
+/** @param {object} value @param {KeyLabels} labels @returns {Group | string} */
+function describeObject(value, labels) {
+	const type = typeName(value);
+	if (type !== OBJECT_TYPE) {
+		return builtinLabel(value, type);
+	}
+	const name = className(value);
+	if (name === undefined) {
 		return { entries: fields(value, labels) };
 	}
-	return builtinLabel(value, type);
+	const entries = [...fields(value, labels)];
+	if (entries.length === EMPTY_FIELD_COUNT) {
+		return `${name} {}`;
+	}
+	return { header: name, entries };
 }
 
 /** @param {object} value @param {KeyLabels} labels @returns {Group | undefined} */
@@ -229,6 +251,62 @@ function* fields(value, labels) {
 	}
 }
 
+const ERROR_HEADING = ["name", "message"];
+const ERROR_DETAILS = [...ERROR_HEADING, "cause", "errors"];
+const ERROR_METADATA = new Set(["stack", ...ERROR_DETAILS]);
+
+// The sandbox hardens built-in prototypes, replacing name and constructor with accessors.
+const BUILTIN_ERRORS = [
+	Error,
+	TypeError,
+	RangeError,
+	SyntaxError,
+	ReferenceError,
+	URIError,
+	EvalError,
+	AggregateError,
+	SuppressedError,
+];
+
+/** @param {Error} error */
+function errorHeading(error) {
+	// Error.prototype.toString normally reads both properties, which may be getters.
+	const prototype = Reflect.getPrototypeOf(error);
+	const builtin = BUILTIN_ERRORS.find((type) => type.prototype === prototype);
+	const name = errorString(error, "name") ?? builtin?.name ?? className(error) ?? "Error";
+	const message = errorString(error, "message") ?? "";
+	return Error.prototype.toString.call({ name, message });
+}
+
+/** @param {Error} error @param {string} key */
+function errorString(error, key) {
+	const prototype = Reflect.getPrototypeOf(error);
+	const descriptor = Object.getOwnPropertyDescriptor(error, key)
+		?? Object.getOwnPropertyDescriptor(prototype, key);
+	if (typeof descriptor?.value === "string") {
+		return descriptor.value;
+	}
+	return undefined;
+}
+
+/** @param {Error} error @param {KeyLabels} labels @returns {Generator<Entry>} */
+function* errorFields(error, labels) {
+	for (const entry of fields(error, labels)) {
+		if (!ERROR_METADATA.has(entry.label)) {
+			yield entry;
+		}
+	}
+	// Error.cause and AggregateError.errors are normally non-enumerable.
+	for (const key of ERROR_DETAILS) {
+		const descriptor = Object.getOwnPropertyDescriptor(error, key);
+		const inHeading = ERROR_HEADING.includes(key) && typeof descriptor?.value === "string";
+		const visible = descriptor !== undefined && !inHeading;
+		if (visible) {
+			yield fieldEntry(key, descriptor);
+		}
+	}
+}
+
 /** @param {string} label @param {PropertyDescriptor} descriptor @returns {Entry} */
 function fieldEntry(label, descriptor) {
 	if ("value" in descriptor) {
@@ -276,15 +354,40 @@ function dataTag(tag) {
 	return OBJECT_TYPE;
 }
 
+/** @param {object} value */
+function className(value) {
+	const prototype = Reflect.getPrototypeOf(value);
+	const plain = prototype === null || prototype === Object.prototype;
+	if (plain) {
+		return undefined;
+	}
+	// Look up the prototype's constructor without reading a shadowing instance field or invoking a getter.
+	/** @type {unknown} */
+	const constructor = Object.getOwnPropertyDescriptor(prototype, "constructor")?.value;
+	if (typeof constructor !== "function") {
+		return undefined;
+	}
+	return functionName(constructor);
+}
+
+/** @param {Function} value */
+function functionName(value) {
+	/** @type {unknown} */
+	const name = Object.getOwnPropertyDescriptor(value, "name")?.value;
+	const named = typeof name === "string" && name !== "";
+	if (named) {
+		return labelText(name);
+	}
+	return undefined;
+}
+
 /** @param {Function} value @param {string} type */
 function functionLabel(value, type) {
 	if (/^class\b/u.test(Function.prototype.toString.call(value))) {
 		type = "Class";
 	}
-	/** @type {unknown} */
-	const name = Object.getOwnPropertyDescriptor(value, "name")?.value;
-	const named = typeof name === "string" && name !== "";
-	if (named) {
+	const name = functionName(value);
+	if (name !== undefined) {
 		return `[${type}: ${name}]`;
 	}
 	return `[${type}]`;
@@ -329,10 +432,7 @@ function builtinLabel(value, type) {
 	if (value instanceof RegExp) {
 		return RegExp.prototype.toString.call(value);
 	}
-	if (value instanceof Error) {
-		return Error.prototype.toString.call(value);
-	}
-	return boxedLabel(value, type) ?? bufferLabel(value, type) ?? `[${type}]`;
+	return boxedLabel(value, type) ?? bufferLabel(value, type) ?? `[${labelText(type)}]`;
 }
 
 /** @param {Date} value */
@@ -357,16 +457,16 @@ function boxedLabel(value, type) {
 	return undefined;
 }
 
-/** @param {unknown} key @param {KeyLabels} labels */
-function mapKey(key, labels) {
+/** @param {unknown} key @param {unknown} value @param {KeyLabels} labels @returns {Entry} */
+function mapEntry(key, value, labels) {
+	if (isReference(key)) {
+		return { label: identityLabel(key, labels), value: { key, value } };
+	}
 	const property = typeof key === "string" || typeof key === "symbol";
 	if (property) {
-		return fieldLabel(key, labels);
+		return { label: fieldLabel(key, labels), value };
 	}
-	if (!isReference(key)) {
-		return `[${scalar(key)}]`;
-	}
-	return identityLabel(key, labels);
+	return { label: `[${scalar(key)}]`, value };
 }
 
 /** @param {object | symbol} key @param {KeyLabels} labels */
@@ -387,7 +487,11 @@ function identityType(key) {
 		return labelText(String(key));
 	}
 	try {
-		return labelText(typeName(key));
+		const type = typeName(key);
+		if (type === OBJECT_TYPE) {
+			return className(key) ?? type;
+		}
+		return labelText(type);
 	} catch {
 		// A revoked proxy still needs an identity label.
 		return OBJECT_TYPE;
@@ -397,7 +501,7 @@ function identityType(key) {
 /** @param {Map<unknown, unknown>} map @param {KeyLabels} labels @returns {Generator<Entry>} */
 function* mapEntries(map, labels) {
 	for (const [key, value] of Map.prototype.entries.call(map)) {
-		yield { label: mapKey(key, labels), value };
+		yield mapEntry(key, value, labels);
 	}
 }
 

@@ -57,7 +57,7 @@ test.each(["log", "info", "warn", "error", "debug"])(
 		// Arrange
 		const { run } = Harness.create();
 		const code = Fixtures.consoleFormatting(level);
-		const formatted = "at: 1970-01-01T00:00:00.000Z\ncounts: Map(1)\n  ok: Set(1)\n    0: 2n\nself: [Circular]";
+		const formatted = "at: 1970-01-01T00:00:00.000Z\ncounts: Map(1)\n  ok: Set(1)\n    0: 2n\nself: [Circular $]";
 
 		// Act
 		const result = await run(code);
@@ -70,12 +70,13 @@ test.each(["log", "info", "warn", "error", "debug"])(
 	},
 );
 
-test("console preserves stack frames on error arguments", async () => {
+test("console preserves stack frames alongside formatted error fields", async () => {
 	expect.hasAssertions();
 
 	// Arrange
 	const { run } = Harness.create();
-	const code = 'function reportFailure() { console.error("failed:", new Error("oops")); } reportFailure();';
+	const code =
+		'function reportFailure() { console.error("failed:", new Error("oops", { cause: new Error("why") })); } reportFailure();';
 
 	// Act
 	const result = await run(code);
@@ -83,7 +84,7 @@ test("console preserves stack frames on error arguments", async () => {
 	// Assert
 	const [item] = result.content;
 
-	expect(item?.type === TEXT_TYPE && item.text).toMatch(/"failed:" Error: oops\n.*reportFailure/u);
+	expect(item?.type === TEXT_TYPE && item.text).toMatch(/"failed:" Error: oops\ncause: Error: why\n.*reportFailure/u);
 });
 
 test("wrapping preserves indentation inside the model's multiline string literal", async () => {

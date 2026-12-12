@@ -179,15 +179,42 @@ test.each([
 		`,
 	},
 	{
-		name: "Object map keys use identity, not contents",
+		name: "Object map keys show contents and preserve identity across maps",
 		code:
 			'const a = { id: 1 }, b = { id: 1 };\ntext({ first: new Map([[a, "A"], [b, "B"]]), again: new Map([[a, "same key"]]) })',
 		expected: dedent`
 			first: Map(2)
-			  Object#1: "A"
-			  Object#2: "B"
+			  Object#1:
+			    key.id: 1
+			    value: "A"
+			  Object#2:
+			    key.id: 1
+			    value: "B"
 			again: Map(1)
-			  Object#1: "same key"
+			  Object#1:
+			    key.id: 1
+			    value: "same key"
+		`,
+	},
+	{
+		name: "Array and class map keys show structure without changing primitive keys",
+		code: dedent`
+			class Resource { id = 7; scope = "editor"; }
+			text(new Map([["simple", 42], [new Resource(), { active: true }], [[1, 2], "coordinates"]]))
+		`,
+		expected: dedent`
+			Map(3)
+			simple: 42
+			Resource#1:
+			  key: Resource
+			    id: 7
+			    scope: "editor"
+			  value.active: true
+			Array#2:
+			  key: Array(2)
+			    0: 1
+			    1: 2
+			  value: "coordinates"
 		`,
 	},
 	{
@@ -227,7 +254,44 @@ test.each([
 		expected: dedent`
 			left.n: 1
 			right.n: 1
-			self: [Circular]
+			self: [Circular $]
+		`,
+	},
+	{
+		name: "Circular targets keep the full path across headings and compressed fields",
+		code: dedent`
+			const root = { branch: { "a.b": [{}] } };
+			const node = root.branch["a.b"][0];
+			node.parent = root.branch;
+			node.self = node;
+			node.links = new Set([root, node]);
+			text(root)
+		`,
+		expected: dedent`
+			branch["a.b"]: Array(1)
+			  0:
+			    parent: [Circular $.branch]
+			    self: [Circular $.branch["a.b"].0]
+			    links: Set(2)
+			      0: [Circular $]
+			      1: [Circular $.branch["a.b"].0]
+		`,
+	},
+	{
+		name: "Self references inside map keys and values identify the correct target",
+		code: dedent`
+			const key = {};
+			key.self = key;
+			const value = [{}];
+			value[0].parent = value;
+			text(new Map([[key, value]]))
+		`,
+		expected: dedent`
+			Map(1)
+			Object#1:
+			  key.self: [Circular $.Object#1.key]
+			  value: Array(1)
+			    0.parent: [Circular $.Object#1.value]
 		`,
 	},
 	{
@@ -267,6 +331,51 @@ test.each([
 		`,
 	},
 	{
+		name: "Errors include custom fields, causes and aggregate members exactly once",
+		code: dedent`
+			const error = new TypeError("Invalid input", { cause: new Error("Missing field") });
+			error.name = "ValidationError";
+			error.code = "BAD_INPUT";
+			error.details = { field: "email", value: null };
+			text(new AggregateError([error, new RangeError("Out of range")], "Two failures"))
+		`,
+		expected: dedent`
+			AggregateError: Two failures
+			errors: Array(2)
+			  0: ValidationError: Invalid input
+			    code: "BAD_INPUT"
+			    details:
+			      field: "email"
+			      value: null
+			    cause: Error: Missing field
+			  1: RangeError: Out of range
+		`,
+	},
+	{
+		name: "Custom errors retain their class name and never evaluate message getters",
+		code: dedent`
+			class ParseError extends Error { line = 7; }
+			const error = new ParseError();
+			Object.defineProperty(error, "message", { get() { throw Error("not called"); } });
+			text(error)
+		`,
+		expected: "ParseError\nline: 7\nmessage: [Getter]",
+	},
+	{
+		name: "Error fields respect accessors and circular references",
+		code: dedent`
+			const error = new Error("failed");
+			error.cause = error;
+			Object.defineProperty(error, "details", { enumerable: true, get() { throw Error("not called"); } });
+			text({ failure: error })
+		`,
+		expected: dedent`
+			failure: Error: failed
+			  details: [Getter]
+			  cause: [Circular $.failure]
+		`,
+	},
+	{
 		name: "Boxed primitives",
 		code: 'text([Object(false), Object(-0), Object("abc"), Object(2n), Object(Symbol("id"))])',
 		expected: dedent`
@@ -288,6 +397,35 @@ test.each([
 			2: [GeneratorFunction: rows]
 			3: [Class: User]
 		`,
+	},
+	{
+		name: "Class names survive root, single-field, nested and empty instances",
+		code: dedent`
+			class Point { x = 3; y = 4; }
+			class Config {}
+			class Shape { origin = new Point(); }
+			class Scene { shape = new Shape(); config = new Config(); }
+			text(new Scene())
+		`,
+		expected: dedent`
+			Scene
+			shape: Shape
+			  origin: Point
+			    x: 3
+			    y: 4
+			config: Config {}
+		`,
+	},
+	{
+		name: "Instance fields cannot shadow the class name and prototype getters are not invoked",
+		code: dedent`
+			class User {}
+			const user = new User();
+			user.constructor = 42;
+			const other = Object.create({ get constructor() { throw Error("not called"); } });
+			text({ user, other })
+		`,
+		expected: "user: User\n  constructor: 42\nother: {}",
 	},
 	{
 		name: "Iterators are not consumed",
@@ -323,7 +461,7 @@ test.each([
 	{
 		name: "map containing itself as key and value",
 		code: "const m = new Map(); m.set(m, m); text(m)",
-		expected: "Map(1)\nMap#1: [Circular]",
+		expected: "Map(1)\nMap#1:\n  key: [Circular $]\n  value: [Circular $]",
 	},
 	{
 		name: "detached buffer",
@@ -351,7 +489,7 @@ test.each([
 	{
 		name: "a revoked map key does not hide the other entries",
 		code: 'const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); text(new Map([[proxy, 1], ["ok", 2]]))',
-		expected: "Map(2)\nObject#1: 1\nok: 2",
+		expected: "Map(2)\nObject#1:\n  key: [Uninspectable]\n  value: 1\nok: 2",
 	},
 	{
 		name: "getter used as a type tag is not invoked",
@@ -377,7 +515,7 @@ test.each([
 		name: "object key type tags cannot split a label across lines",
 		code: String
 			.raw`const key = Object.defineProperty({}, Symbol.toStringTag, { value: "a\nb" }); text(new Map([[key, 1]]));`,
-		expected: "Map(1)\na\\nb#1: 1",
+		expected: "Map(1)\na\\nb#1:\n  key: [a\\nb]\n  value: 1",
 	},
 ])("formats $name", async ({ code, expected }) => {
 	expect.hasAssertions();
