@@ -115,6 +115,7 @@ export default defineConfig({
 			rules: {
 				"vitest/require-top-level-describe": "off",
 				"vitest/no-hooks": "off",
+				"vitest/no-standalone-expect": ["error", { additionalTestBlockFunctions: ["it.prop"] }],
 				"vitest/no-importing-vitest-globals": "off",
 			},
 		},

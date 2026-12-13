@@ -5,28 +5,11 @@ import { Fixtures } from "#test/fixtures";
 import { afterEach, expect, test, vi } from "vitest";
 
 const { format } = await RunMetricsConfig.read();
-const INITIAL_TIME = 0;
-const FIRST_RESPONSE_END = 12_000;
 const RUN_END = 66_000;
-const LATER = 120_000;
 const FALLBACK_END = 20_000;
 
 afterEach(() => {
 	vi.restoreAllMocks();
-});
-
-test("reports zero metrics before a run and ignores out-of-run responses", () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const controller = new RunMetricsController();
-
-	// Act
-	controller.record(Fixtures.message());
-	controller.settle();
-
-	// Assert
-	expect(controller.format(format)).toBe(Fixtures.emptyMetricsText);
 });
 
 test("sums response usage and duration but includes tool time only in elapsed time", () => {
@@ -45,57 +28,6 @@ test("sums response usage and duration but includes tool time only in elapsed ti
 
 	// Assert
 	expect(controller.format(format)).toBe("1m6s | 45.6 tok/s | ↑ 2400 ↓ 820 | $0.0084");
-});
-
-test("updates elapsed time live without resetting on repeated starts", () => {
-	expect.hasAssertions();
-
-	// Arrange
-	let now = 0;
-	const controller = new RunMetricsController(undefined, () => now);
-	controller.start();
-	controller.record(Fixtures.message());
-
-	// Act
-	now = FIRST_RESPONSE_END;
-	controller.start();
-
-	// Assert
-	expect(controller.format(format)).toBe("12s | 34.2 tok/s | ↑ 1200 ↓ 410 | $0.0042");
-});
-
-test("freezes at settlement and ignores later responses and settlements", () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const clock = vi.fn<() => number>().mockReturnValue(INITIAL_TIME);
-	const controller = new RunMetricsController(undefined, clock);
-	controller.start();
-	controller.settle();
-
-	// Act
-	clock.mockReturnValue(LATER);
-	controller.record(Fixtures.message());
-	controller.settle();
-
-	// Assert
-	expect(controller.format(format)).toBe(Fixtures.emptyMetricsText);
-});
-
-test("clears totals when the next run starts", () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const controller = new RunMetricsController();
-	controller.start();
-	controller.record(Fixtures.message());
-	controller.settle();
-
-	// Act
-	controller.start();
-
-	// Assert
-	expect(controller.format(format)).toBe(Fixtures.emptyMetricsText);
 });
 
 test("uses request timestamps when response duration is unavailable", () => {

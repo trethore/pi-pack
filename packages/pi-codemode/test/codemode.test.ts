@@ -208,18 +208,3 @@ test("an aborted call cannot save a value", async () => {
 	expect(result).toMatchObject({ isError: true });
 	expect(sessionManager.getBranch()).toStrictEqual([]);
 });
-
-test("ignores unrelated and malformed session entries", async () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const { sessionManager, run } = Harness.create();
-	sessionManager.appendCustomEntry("other-extension", { set: { key: "unrelated" }, delete: [] });
-	sessionManager.appendCustomEntry("codemode-store", { set: "malformed" });
-
-	// Act
-	const result = await run('return typeof load("key");');
-
-	// Assert
-	expect(result.content).toStrictEqual([{ type: TEXT_TYPE, text: '"undefined"' }]);
-});

@@ -1,7 +1,10 @@
 /* eslint-disable unicorn/no-null -- Null is a supported configuration value. */
 import { ConfigFixture } from "#shared-test/config-fixture";
 import { OpenAISettingsConfig } from "#src/config";
+import { Settings } from "#test/arbitraries";
+import { Fixtures } from "#test/fixtures";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { it } from "@fast-check/vitest";
 import { readFile, writeFile } from "node:fs/promises";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -69,46 +72,42 @@ test("fills partial features and preserves the disabled master switch", async ()
 	expect(config).not.toHaveProperty("webSearch");
 });
 
-test("environment overrides file values without changing command permissions", async () => {
-	expect.hasAssertions();
+it.prop([Settings.config, Settings.overrides], {
+	numRuns: 30,
+	examples: [[
+		await Fixtures.config("verbosity=high,reasoningSummary=auto,serviceTier=priority"),
+		{ verbosity: null, reasoningSummary: null, serviceTier: null },
+	]],
+})(
+	"environment entries override only supplied values, including null, never command permissions",
+	async (file, overrides) => {
+		expect.hasAssertions();
 
-	// Arrange
-	await writeFile(fixture.path, JSON.stringify({ enabled: false, verbosity: { value: "high", command: true } }));
+		// Arrange
+		await writeFile(fixture.path, JSON.stringify(file));
+		const entries = Object.entries(overrides).map(([key, value]) => `${key} = ${String(value)}`);
+		const values = {
+			enabled: file.enabled,
+			verbosity: file.verbosity.value,
+			reasoningSummary: file.reasoningSummary.value,
+			serviceTier: file.serviceTier.value,
+			...overrides,
+		};
 
-	// Act
-	const config = await OpenAISettingsConfig.read({
-		PI_OPENAI_SETTINGS:
-			" readConfig=true, enabled = true,verbosity=low,reasoningSummary=detailed,serviceTier=ultrafast",
-	});
+		// Act
+		const config = await OpenAISettingsConfig.read({
+			PI_OPENAI_SETTINGS: ["readConfig=true", ...entries].join(", "),
+		});
 
-	// Assert
-	expect(config).toStrictEqual({
-		enabled: true,
-		verbosity: { value: "low", command: true },
-		reasoningSummary: { value: "detailed", command: false },
-		serviceTier: { value: "ultrafast", command: false },
-	});
-});
-
-test("explicit null environment values override configured settings", async () => {
-	expect.hasAssertions();
-
-	// Arrange
-	await writeFile(
-		fixture.path,
-		await readFile(new URL("../pi-openai-settings.example.jsonc", import.meta.url), "utf8"),
-	);
-
-	// Act
-	const config = await OpenAISettingsConfig.read({
-		PI_OPENAI_SETTINGS: "verbosity=null,reasoningSummary=null,serviceTier=null",
-	});
-
-	// Assert
-	for (const feature of [config.verbosity, config.reasoningSummary, config.serviceTier]) {
-		expect(feature).toMatchObject({ value: null, command: true });
-	}
-});
+		// Assert
+		expect(config).toStrictEqual({
+			enabled: values.enabled,
+			verbosity: { ...file.verbosity, value: values.verbosity },
+			reasoningSummary: { ...file.reasoningSummary, value: values.reasoningSummary },
+			serviceTier: { ...file.serviceTier, value: values.serviceTier },
+		});
+	},
+);
 
 test("readConfig=false skips even malformed global config while applying environment", async () => {
 	expect.hasAssertions();

@@ -1,6 +1,7 @@
 import { WhimsicalConfig } from "#src/config";
 import { messages } from "#src/messages";
 import { Harness, on, setWorkingMessage } from "#test/harness";
+import { fc, it } from "@fast-check/vitest";
 import { Events } from "@pi-pack/events";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -49,37 +50,30 @@ test.each([FIRST_RANDOM, MIDDLE_RANDOM, LAST_RANDOM])(
 	},
 );
 
-test("selects a fresh custom message on every turn without rereading config", async () => {
-	expect.hasAssertions();
+const customMessages = fc.uniqueArray(fc.stringMatching(/^[a-z]{1,16}$/u), { minLength: 1, maxLength: 30 });
 
-	// Arrange
-	vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: true, messages: ["First...", "Last..."] });
-	vi.spyOn(Math, "random").mockReturnValueOnce(FIRST_RANDOM).mockReturnValueOnce(LAST_RANDOM);
-	await Harness.load();
+it.prop([customMessages], { examples: [[["Only"]], [["First", "Last"]]] })(
+	"every configured message is reachable on successive turns without rereading config",
+	async (custom) => {
+		expect.hasAssertions();
 
-	// Act
-	await Harness.turn();
-	await Harness.turn();
+		// Arrange
+		vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: true, messages: custom });
+		const random = vi.spyOn(Math, "random");
+		await Harness.load();
 
-	// Assert
-	expect(setWorkingMessage.mock.calls).toStrictEqual([["First..."], ["Last..."]]);
-	expect(WhimsicalConfig.read).toHaveBeenCalledExactlyOnceWith();
-});
+		// Act: sample the midpoint of each equal-probability interval.
+		for (const index of [...custom.keys(), ...custom.keys()]) {
+			random.mockReturnValueOnce((index + MIDDLE_RANDOM) / custom.length);
+			// eslint-disable-next-line no-await-in-loop
+			await Harness.turn();
+		}
 
-test("supports a single custom message on every turn", async () => {
-	expect.hasAssertions();
-
-	// Arrange
-	vi.mocked(WhimsicalConfig.read).mockResolvedValue({ enabled: true, messages: ["Only..."] });
-	await Harness.load();
-
-	// Act
-	await Harness.turn();
-	await Harness.turn();
-
-	// Assert
-	expect(setWorkingMessage.mock.calls).toStrictEqual([["Only..."], ["Only..."]]);
-});
+		// Assert
+		expect(setWorkingMessage.mock.calls).toStrictEqual([...custom, ...custom].map((message) => [message]));
+		expect(WhimsicalConfig.read).toHaveBeenCalledExactlyOnceWith();
+	},
+);
 
 test("does not register a handler when disabled", async () => {
 	expect.hasAssertions();

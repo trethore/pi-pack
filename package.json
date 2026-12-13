@@ -57,9 +57,11 @@
   "devDependencies": {
     "@a-box-of-scraps/ts-rules": "^0.4.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
+    "@fast-check/vitest": "^0.6.2",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.0",
     "dprint": "^0.66.3",
+    "fast-check": "^4.11.0",
     "jscpd": "^5.4.3",
     "knip": "^6.55.0",
     "oxlint": "^1.97.0",

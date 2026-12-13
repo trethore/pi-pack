@@ -1,4 +1,5 @@
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { fc, it } from "@fast-check/vitest";
 import { type ConfigLocation, ConfigScope, readConfig } from "@pi-pack/config";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -212,18 +213,24 @@ test("returns schema output including defaults and transforms with the inferred 
 	expectTypeOf(config).toEqualTypeOf<{ name: string; enabled: boolean } | undefined>();
 });
 
-test.each(["null", "false", "0", '""', "[]"])("lets the caller's schema accept JSON value %s", async (source) => {
-	expect.hasAssertions();
+const scalar = fc.oneof(fc.boolean(), fc.integer(), fc.string());
+const json = fc.oneof(scalar, fc.array(scalar)).map((value) => JSON.stringify(value));
 
-	// Arrange
-	await writeFile(join(fixture.globalDirectory, FILENAME), source);
+it.prop([json], { numRuns: 30, examples: [["null"], ["false"], ["0"], ['""'], ["[]"]] })(
+	"lets the caller's schema accept JSON scalars and arrays",
+	async (source) => {
+		expect.hasAssertions();
 
-	// Act
-	const config = await readConfig(FILENAME, globalLocation, z.unknown());
+		// Arrange
+		await writeFile(join(fixture.globalDirectory, FILENAME), source);
 
-	// Assert
-	expect(config).toStrictEqual(JSON.parse(source));
-});
+		// Act
+		const config = await readConfig(FILENAME, globalLocation, z.unknown());
+
+		// Assert
+		expect(config).toStrictEqual(JSON.parse(source));
+	},
+);
 
 test.each([Object.assign(new Error("Permission denied"), { code: "EACCES" }), new Error("Read failed"), "failure"])(
 	"wraps non-ENOENT read failures with the path and original cause: %j",

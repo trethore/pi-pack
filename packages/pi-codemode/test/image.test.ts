@@ -1,5 +1,6 @@
 import { Fixtures } from "#test/fixtures";
 import { Harness } from "#test/harness";
+import { fc, it } from "@fast-check/vitest";
 import { expect, test } from "vitest";
 
 const { png } = Fixtures;
@@ -23,24 +24,35 @@ test("shows a structured read result as an image in only mode", async () => {
 	expect(result.content).toStrictEqual([png]);
 });
 
-test("keeps image order and one text budget across images", async () => {
-	expect.hasAssertions();
+const CHARS_PER_TOKEN = 4;
+const START = 0;
 
-	// Arrange
-	const { run } = Harness.create();
-	const code = `// @options: {"max_output_tokens": 2}\ntext("ab"); ${imageCall} text("cdef"); ${imageCall} text("g");`;
+it.prop([fc.stringMatching(/^[a-z]{0,40}$/u), fc.integer({ min: 1, max: 10 })], { numRuns: 10 })(
+	"truncates text across images without dropping or reordering images",
+	async (first, extraTokens) => {
+		expect.hasAssertions();
 
-	// Act
-	const result = await run(code);
+		// Arrange: make the first block fit, then exceed the remaining budget in the second.
+		const { run } = Harness.create();
+		const prefix = JSON.stringify(first);
+		const tokens = Math.ceil(prefix.length / CHARS_PER_TOKEN) + extraTokens;
+		const limit = tokens * CHARS_PER_TOKEN;
+		const second = JSON.stringify("x".repeat(limit));
+		const code =
+			`// @options: {"max_output_tokens": ${tokens}}\ntext(${prefix}); ${imageCall} text(${second}); ${imageCall} text("after");`;
 
-	// Assert
-	expect(result.content).toStrictEqual([
-		{ type: "text", text: '"ab"' },
-		png,
-		{ type: "text", text: '"cde\n[output truncated]' },
-		png,
-	]);
-});
+		// Act
+		const result = await run(code);
+
+		// Assert
+		expect(result.content).toStrictEqual([
+			{ type: "text", text: prefix },
+			png,
+			{ type: "text", text: `${second.slice(START, limit - prefix.length)}\n[output truncated]` },
+			png,
+		]);
+	},
+);
 
 test("keeps an emitted image before a later script error", async () => {
 	expect.hasAssertions();

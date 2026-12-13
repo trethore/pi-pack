@@ -1,9 +1,10 @@
 /* eslint-disable unicorn/no-null -- Null is part of the payload and setting contracts. */
+import { OpenAISettingsConfig, ReasoningSummary } from "#src/config";
 import { ResponsesPayload } from "#src/payload";
+import { Settings } from "#test/arbitraries";
 import { Fixtures } from "#test/fixtures";
+import { fc, it } from "@fast-check/vitest";
 import { expect, test } from "vitest";
-
-const JSON_OBJECT_FORMAT = "json_object";
 
 test.each([
 	["openai", Fixtures.model.api, true],
@@ -41,65 +42,97 @@ test("does not support a missing model", () => {
 	expect(supported).toBe(false);
 });
 
-test.each([undefined, null, [], "payload", true])("ignores non-object payload %j", async (payload) => {
+const json = fc.jsonValue({ maxDepth: 2 });
+const nonObjects = fc.oneof(
+	fc.constant(undefined),
+	fc.constant(null),
+	fc.string(),
+	fc.boolean(),
+	fc.integer(),
+	fc.array(json),
+);
+
+it.prop([nonObjects, Settings.config])(
+	"ignores non-object payloads",
+	(payload, config) => {
+		expect.hasAssertions();
+		// Arrange: generated payload cannot carry response settings.
+
+		// Act
+		const result = ResponsesPayload.apply(payload, config);
+
+		// Assert
+		expect(result).toBe(payload);
+	},
+);
+
+// Normalize generated null-prototype records to the plain objects used by JSON requests.
+const payloads = fc.record({
+	text: fc.record({ format: json, verbosity: json }),
+	reasoning: fc.record({ effort: json, summary: json }),
+	service_tier: json,
+	tools: json,
+	input: json,
+}).map((payload) => structuredClone(payload));
+
+it.prop([payloads, Settings.config])(
+	"overrides are idempotent and change only configured fields, never the input",
+	(payload, config) => {
+		expect.hasAssertions();
+
+		// Arrange
+		const original = structuredClone(payload);
+		const summary = config.reasoningSummary.value ?? original.reasoning.summary;
+		const reasoning = { effort: original.reasoning.effort, summary };
+		if (config.reasoningSummary.value === ReasoningSummary.None) {
+			Reflect.deleteProperty(reasoning, "summary");
+		}
+
+		// Act
+		const result = ResponsesPayload.apply(payload, config);
+
+		// Assert
+		expect(result).toStrictEqual({
+			...original,
+			text: { ...original.text, verbosity: config.verbosity.value ?? original.text.verbosity },
+			reasoning,
+			service_tier: config.serviceTier.value ?? original.service_tier,
+		});
+		expect(payload).toStrictEqual(original);
+		expect(ResponsesPayload.apply(result, config)).toStrictEqual(result);
+	},
+);
+
+const partial = fc.record({ text: json, reasoning: json, service_tier: json }, { requiredKeys: [] }).map((payload) =>
+	structuredClone(payload)
+);
+
+it.prop([partial])("null settings leave even missing or malformed fields untouched", (payload) => {
 	expect.hasAssertions();
 
 	// Arrange
-	const config = await Fixtures.config("verbosity=high");
+	const original = structuredClone(payload);
+	const config = OpenAISettingsConfig.defaults();
 
 	// Act
 	const result = ResponsesPayload.apply(payload, config);
 
 	// Assert
-	expect(result).toBe(payload);
+	expect(result).toStrictEqual(original);
 });
 
-test("null settings leave all payload fields unchanged", async () => {
+test.each([{}, { reasoning: null }])("none does not create reasoning in %j", async (payload) => {
 	expect.hasAssertions();
 
 	// Arrange
-	const config = await Fixtures.config();
-	const payload = {
-		text: { verbosity: "medium", format: { type: JSON_OBJECT_FORMAT } },
-		reasoning: { summary: "auto", effort: "high" },
-		tools: [{ type: "web_search_preview" }],
-		service_tier: "flex",
-		input: [],
-	};
+	const config = await Fixtures.config("reasoningSummary=none");
+	const original = structuredClone(payload);
 
 	// Act
 	const result = ResponsesPayload.apply(payload, config);
 
 	// Assert
-	expect(result).toStrictEqual(payload);
-	expect(ResponsesPayload.apply({}, config)).toStrictEqual({});
-});
-
-test("sets all settings without losing siblings or mutating the original payload", async () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const config = await Fixtures.config("verbosity=low,reasoningSummary=concise,serviceTier=priority");
-	const payload = Object.freeze({
-		text: Object.freeze({ format: { type: JSON_OBJECT_FORMAT }, verbosity: "high" }),
-		reasoning: Object.freeze({ effort: "medium", summary: "auto" }),
-		tools: Object.freeze([{ type: "function", name: "read" }]),
-		service_tier: "default",
-		input: [],
-	});
-
-	// Act
-	const result = ResponsesPayload.apply(payload, config);
-
-	// Assert
-	expect(result).toStrictEqual({
-		text: { format: { type: JSON_OBJECT_FORMAT }, verbosity: "low" },
-		reasoning: { effort: "medium", summary: "concise" },
-		tools: [{ type: "function", name: "read" }],
-		service_tier: "priority",
-		input: [],
-	});
-	expect(payload.reasoning.summary).toBe("auto");
+	expect(result).toStrictEqual(original);
 });
 
 test.each([{}, { text: null, reasoning: [] }])("creates missing nested objects for %j", async (payload) => {
@@ -117,23 +150,4 @@ test.each([{}, { text: null, reasoning: [] }])("creates missing nested objects f
 		reasoning: { summary: "detailed" },
 		service_tier: "ultrafast",
 	});
-});
-
-test.each([
-	[{}, {}],
-	[{ reasoning: null }, { reasoning: null }],
-	[{ reasoning: { effort: "high", summary: "auto", other: true } }, { reasoning: { effort: "high", other: true } }],
-])("none removes only reasoning.summary in %j", async (payload, expected) => {
-	expect.hasAssertions();
-
-	// Arrange
-	const config = await Fixtures.config("reasoningSummary=none");
-	const original = structuredClone(payload);
-
-	// Act
-	const result = ResponsesPayload.apply(payload, config);
-
-	// Assert
-	expect(result).toStrictEqual(expected);
-	expect(payload).toStrictEqual(original);
 });

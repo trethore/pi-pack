@@ -1,7 +1,10 @@
 import { OpenAISettingsConfig } from "#src/config";
 import { SettingName } from "#src/constants";
 import { OpenAISettingsController } from "#src/controller";
+import { ResponsesPayload } from "#src/payload";
+import { type Change, Settings } from "#test/arbitraries";
 import { Fixtures, TestCommand } from "#test/fixtures";
+import { fc, it } from "@fast-check/vitest";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const serviceTierPrefix = `${SettingName.ServiceTier} `;
@@ -48,46 +51,72 @@ test("setting verbosity to null preserves the request's verbosity", async () => 
 	expect(payload).toStrictEqual({ text: { verbosity: "high" } });
 });
 
-test.each(["verbosity low", "reasoningSummary auto", TestCommand.PriorityTier])(
-	"rejects disabled feature command %s",
-	async (command) => {
+function checkCompletion(controller: OpenAISettingsController, model: OpenAISettingsConfig, change: Change) {
+	const [name, value] = change;
+	const command = `${name} ${String(value)}`;
+	const completions = controller.complete(`${name} `).map((item) => item.value);
+	const allowed = name === SettingName.Enabled || model[name].command;
+
+	expect(completions.includes(command)).toBe(allowed);
+
+	return { command, allowed };
+}
+
+async function applyChange(controller: OpenAISettingsController, model: OpenAISettingsConfig, change: Change) {
+	const { command, allowed } = checkCompletion(controller, model, change);
+	vi.mocked(OpenAISettingsConfig.save).mockClear();
+
+	if (!allowed) {
+		await expect(controller.command(command)).rejects.toThrow("command is disabled in the global config");
+		expect(OpenAISettingsConfig.save).not.toHaveBeenCalled();
+
+		return model;
+	}
+
+	await controller.command(command);
+
+	const [name, value] = change;
+
+	expect(OpenAISettingsConfig.save).toHaveBeenCalledExactlyOnceWith(name, String(value));
+
+	return Settings.updated(model, change);
+}
+
+const commands = fc.array(Settings.change, { minLength: 1, maxLength: 20, size: "medium" });
+
+it.prop([Settings.config, commands], {
+	numRuns: 50,
+	examples: [[await Fixtures.config("enabled=false,verbosity=low"), [
+		[SettingName.Verbosity, "high"],
+		[SettingName.Enabled, true],
+		[SettingName.Enabled, false],
+		[SettingName.Enabled, true],
+	]]],
+})(
+	"command permissions, completions, persistence and requests agree across setting changes",
+	async (initial, changes) => {
 		expect.hasAssertions();
 
 		// Arrange
-		const controller = new OpenAISettingsController(OpenAISettingsConfig.defaults());
+		const controller = new OpenAISettingsController(structuredClone(initial));
+		let model: OpenAISettingsConfig = initial;
 
-		// Act
-		function execute(): Promise<string> {
-			return controller.command(command);
+		for (const change of changes) {
+			// Act
+			// Each command must observe the previous command's applied settings.
+			// eslint-disable-next-line no-await-in-loop
+			model = await applyChange(controller, model, change);
+
+			// Assert
+			const payload = controller.apply({}, Fixtures.model);
+			if (model.enabled) {
+				expect(payload).toStrictEqual(ResponsesPayload.apply({}, model));
+			} else {
+				expect(payload).toBeUndefined();
+			}
 		}
-
-		// Assert
-		await expect(execute()).rejects.toThrow("command is disabled in the global config");
-		expect(controller.apply({}, Fixtures.model)).toStrictEqual({});
-		expect(OpenAISettingsConfig.save).not.toHaveBeenCalled();
 	},
 );
-
-test("the master switch remains available and preserves values across disable/enable transitions", async () => {
-	expect.hasAssertions();
-
-	// Arrange
-	const controller = new OpenAISettingsController(
-		await Fixtures.config("enabled=false,verbosity=low"),
-	);
-
-	// Act
-	const disabled = controller.apply({}, Fixtures.model);
-	await controller.command(TestCommand.HighVerbosity);
-	await controller.command(TestCommand.Enable);
-	const enabled = controller.apply({}, Fixtures.model);
-	await controller.command(TestCommand.Disable);
-
-	// Assert
-	expect(disabled).toBeUndefined();
-	expect(enabled).toStrictEqual({ text: { verbosity: "high" } });
-	expect(controller.apply({}, Fixtures.model)).toBeUndefined();
-});
 
 test("master switch works when every feature command is disabled", async () => {
 	expect.hasAssertions();
