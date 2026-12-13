@@ -6,6 +6,7 @@ const DEFAULT_FORMAT = "<timetaken> | <tokps> | ↑ <input_tokens> ↓ <output_t
 
 const schema = z.object({
 	enabled: z.boolean().default(true),
+	inEditor: z.boolean().default(true),
 	format: z.string().default(DEFAULT_FORMAT),
 });
 

@@ -1,14 +1,10 @@
 import { RunMetricsConfig } from "#src/config";
 import { RunMetricsController } from "#src/controller";
-import { RunMetricsWidget } from "#src/widget";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { RunMetricsView } from "#src/view";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Events } from "@pi-pack/events";
 
-const WIDGET_KEY = "pi-run-metrics";
-const WIDGET_COLOR = "accent";
-const WIDGET_PLACEMENT = "aboveEditor";
 const ASSISTANT_ROLE = "assistant";
-const REFRESH_MS = 1000;
 
 export default async function runMetrics(pi: ExtensionAPI): Promise<void> {
 	const config = await RunMetricsConfig.read();
@@ -16,22 +12,7 @@ export default async function runMetrics(pi: ExtensionAPI): Promise<void> {
 		return;
 	}
 	const controller = new RunMetricsController();
-	const view = {
-		timer: undefined as ReturnType<typeof setInterval> | undefined,
-		stop(): void {
-			clearInterval(this.timer);
-			this.timer = undefined;
-		},
-		show(ctx: ExtensionContext): void {
-			if (ctx.hasUI) {
-				ctx.ui.setWidget(
-					WIDGET_KEY,
-					(_tui, theme) => new RunMetricsWidget(() => theme.fg(WIDGET_COLOR, controller.format(config.format))),
-					{ placement: WIDGET_PLACEMENT },
-				);
-			}
-		},
-	};
+	const view = new RunMetricsView(config.inEditor, () => controller.format(config.format));
 
 	pi.on(Events.SessionStart, (_event, ctx) => {
 		view.stop();
@@ -40,12 +21,7 @@ export default async function runMetrics(pi: ExtensionAPI): Promise<void> {
 	});
 	pi.on(Events.AgentStart, (_event, ctx) => {
 		controller.start();
-		view.stop();
-		view.show(ctx);
-		if (ctx.hasUI) {
-			view.timer = setInterval(() => view.show(ctx), REFRESH_MS);
-			view.timer.unref();
-		}
+		view.start(ctx);
 	});
 	pi.on(Events.MessageEnd, (event, ctx) => {
 		if (event.message.role === ASSISTANT_ROLE) {
@@ -61,8 +37,6 @@ export default async function runMetrics(pi: ExtensionAPI): Promise<void> {
 	pi.on(Events.SessionShutdown, (_event, ctx) => {
 		view.stop();
 		controller.reset();
-		if (ctx.hasUI) {
-			ctx.ui.setWidget(WIDGET_KEY, undefined);
-		}
+		view.clear(ctx);
 	});
 }

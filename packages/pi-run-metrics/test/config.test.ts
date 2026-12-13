@@ -17,23 +17,23 @@ test("uses defaults without a config file", async () => {
 	const config = await RunMetricsConfig.read();
 
 	// Assert
-	expect(config).toStrictEqual({ enabled: true, format: DEFAULT_FORMAT });
+	expect(config).toStrictEqual({ enabled: true, inEditor: true, format: DEFAULT_FORMAT });
 });
 
 test("reads custom formatting and enabled setting from JSONC", async () => {
 	expect.hasAssertions();
 
 	// Arrange
-	await writeFile(fixture.path, '{ /* config */ "enabled": false, "format": "Cost <cost>", }');
+	await writeFile(fixture.path, '{ /* config */ "enabled": false, "inEditor": false, "format": "Cost <cost>", }');
 
 	// Act
 	const config = await RunMetricsConfig.read();
 
 	// Assert
-	expect(config).toStrictEqual({ enabled: false, format: "Cost <cost>" });
+	expect(config).toStrictEqual({ enabled: false, inEditor: false, format: "Cost <cost>" });
 });
 
-test.each(['{"enabled": "true"}', '{"format": 42}', "null", '{"enabled":'])(
+test.each(['{"enabled": "true"}', '{"inEditor": "false"}', '{"format": 42}', "null", '{"enabled":'])(
 	"rejects invalid config %s",
 	async (source) => {
 		expect.hasAssertions();
@@ -61,6 +61,6 @@ test.each(["{}", await readFile(new URL("../pi-run-metrics.example.jsonc", impor
 		const config = await RunMetricsConfig.read();
 
 		// Assert
-		expect(config).toStrictEqual({ enabled: true, format: DEFAULT_FORMAT });
+		expect(config).toStrictEqual({ enabled: true, inEditor: true, format: DEFAULT_FORMAT });
 	},
 );

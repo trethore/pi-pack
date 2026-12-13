@@ -2,6 +2,7 @@ import { RunMetricsConfig } from "#src/config";
 import { Fixtures } from "#test/fixtures";
 import { Harness } from "#test/harness";
 import { Events } from "@pi-pack/events";
+import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 vi.mock(import("#src/config"), () => ({ RunMetricsConfig: { read: vi.fn<typeof RunMetricsConfig.read>() } }));
@@ -18,6 +19,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	vi.mocked(RunMetricsConfig.read).mockResolvedValue({
 		enabled: true,
+		inEditor: false,
 		format: "<timetaken> | <tokps> | ↑ <input_tokens> ↓ <output_tokens> | <cost>",
 	});
 });
@@ -135,7 +137,11 @@ test("ignores non-assistant messages and honors the custom format", async () => 
 	expect.hasAssertions();
 
 	// Arrange
-	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, format: "<cost> / <output_tokens>" });
+	vi.mocked(RunMetricsConfig.read).mockResolvedValue({
+		enabled: true,
+		inEditor: false,
+		format: "<cost> / <output_tokens>",
+	});
 	const harness = await Harness.create();
 	await harness.emit({ type: Events.AgentStart });
 
@@ -184,7 +190,7 @@ test("does not register handlers when disabled", async () => {
 	expect.hasAssertions();
 
 	// Arrange
-	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: false, format: "<cost>" });
+	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: false, inEditor: true, format: "<cost>" });
 
 	// Act
 	const harness = await Harness.create();
@@ -210,4 +216,126 @@ test("does not create widgets or timers in headless sessions", async () => {
 	// Assert
 	expect(harness.setWidget).not.toHaveBeenCalled();
 	expect(vi.getTimerCount()).toBe(NO_TIMERS);
+});
+
+const EDITOR_WIDTH = 40;
+const BORDER_COLUMNS = 29;
+const NARROW_WIDTH = 24;
+const TINY_WIDTH = 16;
+const PROMPT_LINES = 10;
+
+async function startEditor(format: string) {
+	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, inEditor: true, format });
+	const harness = await Harness.create();
+	await harness.emit({ type: Events.SessionStart, reason: "startup" });
+	return harness;
+}
+
+test("right-aligns metrics on the native top border without adding a row", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("界\n<cost>");
+	harness.editor().setText("some prompt");
+
+	// Act
+	const lines = harness.editor().render(EDITOR_WIDTH);
+
+	// Assert
+	expect(lines).toStrictEqual([
+		`${"─".repeat(BORDER_COLUMNS)} 界 $0.0000`,
+		expect.stringContaining("some prompt"),
+		"─".repeat(EDITOR_WIDTH),
+	]);
+	expect(harness.borderColor).toHaveBeenCalledWith("─".repeat(BORDER_COLUMNS));
+	expect(harness.fg).toHaveBeenCalledWith("accent", "界\n$0.0000");
+	expect(harness.setWidget).not.toHaveBeenCalled();
+});
+
+test("redraws elapsed time without replacing the editor", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<timetaken>");
+	await harness.emit({ type: Events.AgentStart });
+	harness.requestRender.mockClear();
+
+	// Act
+	vi.advanceTimersByTime(RESPONSE_MS);
+	const [border] = harness.editor().render(EDITOR_WIDTH);
+
+	// Assert
+	expect(harness.requestRender).toHaveBeenCalledWith();
+	expect(border).toMatch(/ 12s$/u);
+	expect(harness.setEditorComponent).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+});
+
+test("keeps the settled result in the border and restores Pi's editor on shutdown", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<output_tokens>");
+	await harness.emit({ type: Events.AgentStart });
+	await harness.emit({ type: Events.MessageEnd, message: Fixtures.message() });
+
+	// Act
+	await harness.emit({ type: Events.AgentSettled, aborted: false });
+	const [border] = harness.editor().render(EDITOR_WIDTH);
+	await harness.emit({ type: Events.SessionShutdown, reason: "quit" });
+
+	// Assert
+	expect(border).toMatch(/ 410$/u);
+	expect(harness.setEditorComponent).toHaveBeenLastCalledWith(undefined);
+	expect(vi.getTimerCount()).toBe(NO_TIMERS);
+});
+
+test("leaves room for the scroll marker and uses the native border at tiny widths", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<timetaken> | <cost>");
+	const editor = harness.editor();
+	editor.setText("line\n".repeat(PROMPT_LINES));
+
+	// Act
+	const [border = ""] = editor.render(NARROW_WIDTH);
+	const [tiny] = editor.render(TINY_WIDTH);
+
+	// Assert
+	expect(stripVTControlCharacters(border)).toBe("─── ↑ 5 more ─── 0s |...");
+	expect(tiny).toBe("─── ↑ 5 more ───");
+});
+
+test("falls back to the widget when another extension already owns the editor", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, inEditor: true, format: "<cost>" });
+	const harness = await Harness.create();
+	harness.getEditorComponent.mockReturnValue(vi.fn());
+
+	// Act
+	await harness.emit({ type: Events.SessionStart, reason: "startup" });
+	const text = harness.text();
+	await harness.emit({ type: Events.SessionShutdown, reason: "quit" });
+
+	// Assert
+	expect(text).toBe("$0.0000");
+	expect(harness.setEditorComponent).not.toHaveBeenCalled();
+	expect(harness.setWidget).toHaveBeenLastCalledWith(WIDGET_ID, undefined);
+});
+
+test("does not remove an editor installed later by another extension", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<cost>");
+	harness.getEditorComponent.mockReturnValue(vi.fn());
+
+	// Act
+	await harness.emit({ type: Events.SessionShutdown, reason: "quit" });
+
+	// Assert
+	expect(harness.setEditorComponent).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+	expect(harness.setWidget).not.toHaveBeenCalled();
 });

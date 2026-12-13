@@ -10,8 +10,12 @@ class RunMetricsWidget implements Component {
 		this.text = text;
 	}
 
+	line(width: number): string {
+		return truncateToWidth(this.text().replace(/[\r\n]/gu, SPACE), Math.max(MINIMUM_WIDTH, width));
+	}
+
 	render(width: number): string[] {
-		const line = truncateToWidth(this.text().replace(/[\r\n]/gu, SPACE), Math.max(MINIMUM_WIDTH, width));
+		const line = this.line(width);
 		return [SPACE.repeat(Math.max(MINIMUM_WIDTH, width - visibleWidth(line))) + line];
 	}
 
