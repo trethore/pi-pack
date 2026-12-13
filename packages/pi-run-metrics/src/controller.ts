@@ -24,6 +24,10 @@ class RunMetricsController {
 		this.now = now;
 	}
 
+	get hasRun(): boolean {
+		return this.state !== RunState.Idle;
+	}
+
 	start(): void {
 		// Retries and queued continuations can start another agent loop before settlement.
 		if (this.state === RunState.Running) {

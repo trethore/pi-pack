@@ -12,7 +12,12 @@ export default async function runMetrics(pi: ExtensionAPI): Promise<void> {
 		return;
 	}
 	const controller = new RunMetricsController();
-	const view = new RunMetricsView(config.inEditor, () => controller.format(config.format));
+	const view = new RunMetricsView(config.inEditor, () => {
+		if (!controller.hasRun) {
+			return "";
+		}
+		return controller.format(config.format);
+	});
 
 	pi.on(Events.SessionStart, (_event, ctx) => {
 		view.stop();

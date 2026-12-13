@@ -60,7 +60,7 @@ class RunMetricsView {
 		if (canInstall) {
 			this.installEditor(ctx.ui);
 		} else {
-			this.showWidget(ctx.ui);
+			this.showWidget(ctx);
 		}
 	}
 
@@ -73,11 +73,16 @@ class RunMetricsView {
 		return undefined;
 	}
 
-	private showWidget(ui: ExtensionUIContext): void {
+	private showWidget(ctx: ExtensionContext): void {
+		const text = this.text();
+		if (text === "") {
+			this.clear(ctx);
+			return;
+		}
 		this.display = { placement: Placement.Widget };
-		ui.setWidget(
+		ctx.ui.setWidget(
 			WIDGET_KEY,
-			(_tui, theme) => new RunMetricsWidget(() => theme.fg(WIDGET_COLOR, this.text())),
+			(_tui, theme) => new RunMetricsWidget(() => theme.fg(WIDGET_COLOR, text)),
 			{ placement: WIDGET_PLACEMENT },
 		);
 	}

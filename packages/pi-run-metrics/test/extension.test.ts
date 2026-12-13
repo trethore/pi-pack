@@ -29,7 +29,7 @@ afterEach(() => {
 	vi.resetAllMocks();
 });
 
-test("shows a widget above the prompt on session start", async () => {
+test("leaves the widget unallocated until a run starts", async () => {
 	expect.hasAssertions();
 
 	// Arrange
@@ -39,12 +39,7 @@ test("shows a widget above the prompt on session start", async () => {
 	await harness.emit({ type: Events.SessionStart, reason: "startup" });
 
 	// Assert
-	expect(harness.setWidget).toHaveBeenCalledExactlyOnceWith(
-		WIDGET_ID,
-		expect.any(Function),
-		{ placement: "aboveEditor" },
-	);
-	expect(harness.text()).toBe(Fixtures.emptyMetricsText);
+	expect(harness.setWidget).not.toHaveBeenCalled();
 });
 
 test("colors widget text with the theme accent", async () => {
@@ -53,7 +48,7 @@ test("colors widget text with the theme accent", async () => {
 	// Arrange
 	const harness = await Harness.create();
 	harness.fg.mockImplementation((_color, text) => `\u001b[36m${text}\u001b[39m`);
-	await harness.emit({ type: Events.SessionStart, reason: "startup" });
+	await harness.emit({ type: Events.AgentStart });
 
 	// Act
 	const text = harness.text();
@@ -166,7 +161,8 @@ test("resets metrics and timers on session changes", async () => {
 	await harness.emit({ type: Events.SessionStart, reason: "resume" });
 
 	// Assert
-	expect(harness.text()).toBe(Fixtures.emptyMetricsText);
+	expect(harness.setWidget).toHaveBeenLastCalledWith(WIDGET_ID, undefined);
+	expect(harness.text()).toBeUndefined();
 	expect(vi.getTimerCount()).toBe(NO_TIMERS);
 });
 
@@ -231,11 +227,43 @@ async function startEditor(format: string) {
 	return harness;
 }
 
+test("leaves the editor border intact before the first run", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<cost>");
+
+	// Act
+	const [border] = harness.editor().render(EDITOR_WIDTH);
+
+	// Assert
+	expect(border).toBe("─".repeat(EDITOR_WIDTH));
+	expect(harness.setWidget).not.toHaveBeenCalled();
+});
+
+test("clears the border on session changes without replacing the editor", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await startEditor("<cost>");
+	await harness.emit({ type: Events.AgentStart });
+	await harness.emit({ type: Events.MessageEnd, message: Fixtures.message() });
+
+	// Act
+	await harness.emit({ type: Events.SessionStart, reason: "resume" });
+	const [border] = harness.editor().render(EDITOR_WIDTH);
+
+	// Assert
+	expect(border).toBe("─".repeat(EDITOR_WIDTH));
+	expect(harness.setEditorComponent).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+});
+
 test("right-aligns metrics on the native top border without adding a row", async () => {
 	expect.hasAssertions();
 
 	// Arrange
 	const harness = await startEditor("界\n<cost>");
+	await harness.emit({ type: Events.AgentStart });
 	harness.editor().setText("some prompt");
 
 	// Act
@@ -294,6 +322,7 @@ test("leaves room for the scroll marker and uses the native border at tiny width
 
 	// Arrange
 	const harness = await startEditor("<timetaken> | <cost>");
+	await harness.emit({ type: Events.AgentStart });
 	const editor = harness.editor();
 	editor.setText("line\n".repeat(PROMPT_LINES));
 
@@ -306,16 +335,36 @@ test("leaves room for the scroll marker and uses the native border at tiny width
 	expect(tiny).toBe("─── ↑ 5 more ───");
 });
 
+async function withForeignEditor() {
+	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, inEditor: true, format: "<cost>" });
+	const harness = await Harness.create();
+	harness.getEditorComponent.mockReturnValue(vi.fn());
+	return harness;
+}
+
+test("does not allocate the fallback widget before a run", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const harness = await withForeignEditor();
+
+	// Act
+	await harness.emit({ type: Events.SessionStart, reason: "startup" });
+
+	// Assert
+	expect(harness.setWidget).not.toHaveBeenCalled();
+	expect(harness.setEditorComponent).not.toHaveBeenCalled();
+});
+
 test("falls back to the widget when another extension already owns the editor", async () => {
 	expect.hasAssertions();
 
 	// Arrange
-	vi.mocked(RunMetricsConfig.read).mockResolvedValue({ enabled: true, inEditor: true, format: "<cost>" });
-	const harness = await Harness.create();
-	harness.getEditorComponent.mockReturnValue(vi.fn());
+	const harness = await withForeignEditor();
+	await harness.emit({ type: Events.SessionStart, reason: "startup" });
 
 	// Act
-	await harness.emit({ type: Events.SessionStart, reason: "startup" });
+	await harness.emit({ type: Events.AgentStart });
 	const text = harness.text();
 	await harness.emit({ type: Events.SessionShutdown, reason: "quit" });
 
