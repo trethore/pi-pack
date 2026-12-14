@@ -1,0 +1,40 @@
+{
+  "name": "@pi-pack/pi-ostrich",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Toggle the visibility of tool calls and results in Pi's transcript view.",
+  "keywords": [
+    "pi",
+    "extension",
+    "ostrich"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#src/*": "./src/*.ts"
+  },
+  "exports": {
+    "types": "./dist/index.d.ts",
+    "import": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "src/index.ts",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package.ts"
+  },
+  "dependencies": {
+    "@pi-pack/events": "0.1.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  }
+}
