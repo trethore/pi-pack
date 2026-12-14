@@ -1,4 +1,4 @@
-import { type ExtensionAPI, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, type KeybindingsManager } from "@earendil-works/pi-tui";
 import { Events } from "@pi-pack/events";
 
@@ -50,11 +50,13 @@ export default function ostrich(pi: ExtensionAPI): void {
 		}
 	}
 
-	function toggle(): void {
+	function toggle(ctx: ExtensionContext): void {
 		if (visibility.hidden) {
 			show();
+			ctx.ui.notify("Tool calls: visible");
 		} else {
 			visibility = ToolVisibility.hide();
+			ctx.ui.notify("Tool calls: hidden");
 		}
 	}
 

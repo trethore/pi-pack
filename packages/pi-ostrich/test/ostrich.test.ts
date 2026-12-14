@@ -28,19 +28,25 @@ const RELOAD = "reload";
 
 type Handler = (event: ExtensionEvent, ctx: ExtensionContext) => void;
 
+function useKeybindings(bindings: KeybindingsManager): void {
+	const previous = getKeybindings();
+	setKeybindings(bindings);
+	onTestFinished(() => setKeybindings(previous));
+}
+
 function load(
 	bindings = new KeybindingsManager({}),
 	reason: SessionStartEvent["reason"] = "startup",
 	mode: ExtensionContext["mode"] = "tui",
 ) {
-	const previous = getKeybindings();
-	setKeybindings(bindings);
+	useKeybindings(bindings);
 	const handlers = new Map<string, Handler>();
 
 	const registerShortcut = vi.fn<ExtensionAPI["registerShortcut"]>();
-	// Only the session mode, event handlers and shortcut registrations are needed.
+	const notify = vi.fn<ExtensionContext["ui"]["notify"]>();
+	// Only the session mode, notifications, event handlers and shortcut registrations are needed.
 	// eslint-disable-next-line typescript/no-unsafe-type-assertion
-	const ctx = { mode } as ExtensionContext;
+	const ctx = { mode, ui: { notify } } as unknown as ExtensionContext;
 	// eslint-disable-next-line typescript/no-unsafe-type-assertion
 	ostrich({ on: handlers.set.bind(handlers), registerShortcut } as unknown as ExtensionAPI);
 
@@ -48,14 +54,12 @@ function load(
 		handlers.get(Events.SessionShutdown)?.({ type: Events.SessionShutdown, reason: RELOAD }, ctx);
 	}
 
-	onTestFinished(() => {
-		shutdown();
-		setKeybindings(previous);
-	});
+	onTestFinished(shutdown);
 	handlers.get(Events.SessionStart)?.({ type: Events.SessionStart, reason }, ctx);
 
 	return {
 		keys: registerShortcut.mock.calls.map(([key]) => key),
+		notify,
 		shutdown,
 		async toggle(): Promise<void> {
 			const [shortcut] = registerShortcut.mock.calls;
@@ -99,6 +103,26 @@ test("registers only Alt+O by default", () => {
 
 	// Assert
 	expect(extension.keys).toStrictEqual([DEFAULT_KEY]);
+});
+
+test("announces tool visibility only when the shortcut is pressed", async () => {
+	expect.hasAssertions();
+
+	// Arrange
+	const extension = load();
+
+	// Act
+	await extension.toggle();
+	await extension.toggle();
+	await extension.toggle();
+	extension.shutdown();
+
+	// Assert
+	expect(extension.notify.mock.calls).toStrictEqual([
+		["Tool calls: hidden"],
+		["Tool calls: visible"],
+		["Tool calls: hidden"],
+	]);
 });
 
 test("hides previous calls and results without hiding chat text", async () => {
