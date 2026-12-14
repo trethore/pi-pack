@@ -21,6 +21,7 @@ No configuration is required, but you can customize the messages via a global `~
 See [pi-whimsical.example.jsonc](./pi-whimsical.example.jsonc) for an example configuration.
 
 Run `/reload` or restart Pi to apply your changes.
+
 ## License
 
 Licensed under the [MIT License](LICENSE) by Titouan Réthoré.
